@@ -47,6 +47,13 @@ const sessionParams = {
 
 const mintCode = () => randomInt(0, 1_000_000).toString().padStart(6, "0");
 
+const reviewAccount = () => {
+  const email = config.review.email();
+  const code = config.review.code();
+  if (!email || !code) return undefined;
+  return { email: normalizeEmail(email), code };
+};
+
 export function authRoutes(app: FastifyInstance) {
   app.post<{ Body: { email: string } }>(
     "/auth/email/check",
@@ -58,6 +65,10 @@ export function authRoutes(app: FastifyInstance) {
         !allow("email-ip", request.ip, config.auth.rateMaxPerIp(), windowMs)
       ) {
         return fail(reply, 429, "capacity_exceeded");
+      }
+      const review = reviewAccount();
+      if (review && review.email === normalizeEmail(request.body.email)) {
+        return { registered: true };
       }
       return { registered: await isEmailRegistered(request.body.email) };
     },
@@ -74,6 +85,12 @@ export function authRoutes(app: FastifyInstance) {
         !allow("email-ip", request.ip, config.auth.rateMaxPerIp(), windowMs)
       ) {
         return fail(reply, 429, "capacity_exceeded");
+      }
+      const review = reviewAccount();
+      if (review && review.email === email) {
+        const { userId } = await findOrCreateUser(email);
+        await setLoginCode(userId, review.code, config.auth.emailLoginTtlMinutes());
+        return { ok: true, registered: true };
       }
       if (!mailConfigured()) return fail(reply, 503, "email_unavailable");
       const { userId, registered } = await findOrCreateUser(email);

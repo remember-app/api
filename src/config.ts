@@ -40,6 +40,12 @@ export const config = {
     rateMaxPerIp: () => positive("EMAIL_LOGIN_RATE_MAX_PER_IP", 50),
   },
 
+  review: {
+    email: () => env("REVIEW_EMAIL"),
+    code: () => env("REVIEW_CODE"),
+    enabled: () => Boolean(env("REVIEW_EMAIL") && env("REVIEW_CODE")),
+  },
+
   media: {
     maxFileBytes: () => positive("MEDIA_MAX_FILE_BYTES", 1024 ** 3),
     maxVideoSeconds: () => positive("MEDIA_MAX_VIDEO_SECONDS", 300),
