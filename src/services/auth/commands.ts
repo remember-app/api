@@ -33,6 +33,15 @@ export async function findOrCreateUser(email: string): Promise<FoundUser> {
   });
 }
 
+export async function registerReviewUser(userId: UserId): Promise<void> {
+  await sql`
+    update users
+    set registered = true,
+        name = case when name = '' then 'App Review' else name end
+    where id = ${userId}
+  `;
+}
+
 export async function setLoginCode(
   userId: UserId,
   code: string,

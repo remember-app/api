@@ -6,6 +6,7 @@ import { pageOf, pageQuerySchema } from "../../pagination.ts";
 import {
   findOrCreateUser,
   issueSession,
+  registerReviewUser,
   revokeSession,
   revokeSessionByToken,
   setLoginCode,
@@ -89,6 +90,7 @@ export function authRoutes(app: FastifyInstance) {
       const review = reviewAccount();
       if (review && review.email === email) {
         const { userId } = await findOrCreateUser(email);
+        await registerReviewUser(userId);
         await setLoginCode(userId, review.code, config.auth.emailLoginTtlMinutes());
         return { ok: true, registered: true };
       }
