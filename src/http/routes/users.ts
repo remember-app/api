@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { config } from "../../config.ts";
-import { setLanguage, setName, setUsername } from "../../services/user/commands.ts";
+import { deleteAccount, setLanguage, setName, setUsername } from "../../services/user/commands.ts";
 import {
   accountView,
   findByUsername,
@@ -42,6 +42,16 @@ export function userRoutes(app: FastifyInstance) {
     const account = await accountView(request.authenticated!.user.id);
     if (!account) return fail(reply, 404, "not_found");
     return account;
+  });
+
+  app.delete("/me", { preHandler: app.authenticate }, async (request, reply) => {
+    const result = await deleteAccount(request.authenticated!.user.id);
+    if ("denial" in result) {
+      if (result.denial === "not_found") return fail(reply, 404, "not_found");
+      if (result.denial === "system") return fail(reply, 403, "forbidden");
+      return fail(reply, 409, "conflict");
+    }
+    return { ok: true };
   });
 
   app.get<{ Params: { username: string } }>(

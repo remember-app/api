@@ -88,7 +88,7 @@ hr { margin: 3rem 0; border: 0; border-top: 1px solid; opacity: 0.2; }
 <li>You can delete a shot you added. The organizer can delete any shot in the memory.</li>
 <li>If you leave a memory, your shots are removed from it.</li>
 <li>The organizer can delete a whole memory, together with all its shots and videos.</li>
-<li>To delete everything tied to your email, write to <a href="mailto:dev@noxlabs.xyz">dev@noxlabs.xyz</a>. We do this by hand.</li>
+<li>To delete your account and everything tied to it, open Profile, tap Log out, then choose Delete account and confirm. You can also write to <a href="mailto:dev@noxlabs.xyz">dev@noxlabs.xyz</a>.</li>
 </ul>
 <h2>Contact</h2>
 <p>Questions or requests: <a href="mailto:dev@noxlabs.xyz">dev@noxlabs.xyz</a>.</p>
