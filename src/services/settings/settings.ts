@@ -102,7 +102,7 @@ export async function inviteRewards(): Promise<InviteRewards> {
   };
 }
 
-const PRICE_UNITS = ["file", "second", "frame"] as const;
+const PRICE_UNITS = ["file", "second"] as const;
 
 const priceRate = (value: unknown, key: string): AnalysisPriceRate => {
   if (typeof value !== "object" || value === null) {

@@ -7,8 +7,7 @@ export type InviteRewards = { sender: Reward; invitee: Reward };
 
 export type AnalysisPriceRate =
   | { unit: "file"; tokens: number }
-  | { unit: "second"; tokens: number }
-  | { unit: "frame"; tokens: number };
+  | { unit: "second"; tokens: number };
 
 export type AnalysisPrice = {
   photo: Partial<Record<AnalysisLevel, AnalysisPriceRate>>;
@@ -38,14 +37,15 @@ export const DEFAULT_ANALYSIS_LEVEL: AnalysisLevel = "medium";
 
 export const DEFAULT_MONTAGE_LEVEL: MontageLevel = "low";
 
-export const DEFAULT_MONTAGE_PRICE: MontagePrice = { low: 5 };
+// One token is one cent: prices mirror the measured provider cost plus about a fifth.
+export const DEFAULT_MONTAGE_PRICE: MontagePrice = { low: 10 };
 
 export const DEFAULT_ANALYSIS_PRICE: AnalysisPrice = {
-  photo: { high: { unit: "file", tokens: 1 } },
-  audio: { high: { unit: "second", tokens: 0.01 } },
+  photo: { high: { unit: "file", tokens: 0.25 } },
+  audio: { high: { unit: "second", tokens: 0.006 } },
   video: {
-    low: { unit: "frame", tokens: 1 },
-    medium: { unit: "second", tokens: 0.25 },
+    low: { unit: "second", tokens: 0.02 },
+    medium: { unit: "second", tokens: 0.03 },
   },
 };
 

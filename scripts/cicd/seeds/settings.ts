@@ -26,8 +26,8 @@ const SETTINGS: { key: string; value: Json }[] = [
   {
     key: INVITE_REWARDS_KEY,
     value: {
-      sender: { tokens: 50, storageBytes: 5 * 1024 ** 3 },
-      invitee: { tokens: 50, storageBytes: 5 * 1024 ** 3 },
+      sender: { tokens: 50, storageBytes: 0 },
+      invitee: { tokens: 300, storageBytes: 5 * 1024 ** 3 },
     } satisfies InviteRewards,
   },
   {
