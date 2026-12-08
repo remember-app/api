@@ -1,10 +1,12 @@
 import { sql } from "../../../src/integrations/db/index.ts";
+import type { MontageAdvanceSetting } from "../../../src/types/montage.ts";
 import { musicMediaId } from "./music.manifest.ts";
 
 type Template = {
   id: string;
   about: Record<"ru" | "en", { name: string; description: string }>;
   settings: {
+    advanceSettings?: MontageAdvanceSetting | null;
     targetSeconds: number;
     prompt: string;
     dimensions: { width: number; height: number };
@@ -14,6 +16,337 @@ type Template = {
 
 const PORTRAIT = { width: 1080, height: 1920 };
 const LANDSCAPE = { width: 1920, height: 1080 };
+
+const EMPTY: MontageAdvanceSetting = {
+  frame: null,
+  photos: null,
+  cuts: null,
+  speech: null,
+  music: null,
+  rhythm: null,
+  audio: null,
+  output: null,
+};
+
+const advance = (overrides: Partial<MontageAdvanceSetting>): MontageAdvanceSetting => ({
+  ...EMPTY,
+  ...overrides,
+});
+
+const ADVANCE: Record<string, MontageAdvanceSetting> = {
+  // For the family chat
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb09": advance({
+    frame: { background: "blur", color: null, blurPx: 24, fit: "contain" },
+    photos: { motion: "zoom_in", zoomPct: 8, panPct: 0 },
+    cuts: {
+      minDurationMs: 3000,
+      maxDurationMs: 5000,
+      transitions: ["cut", "dissolve"],
+      dissolveMs: 600,
+      maxTransitionMs: 1000,
+      onePerDuplicateGroup: true,
+      maxUsesPerItem: 2,
+    },
+    speech: {
+      protectPhrases: true,
+      paddingMs: 200,
+      maxStretchMs: 1200,
+      avoidOverlap: true,
+      minPhraseMs: 300,
+    },
+    music: {
+      useSections: true,
+      fadeInMs: 600,
+      fadeOutMs: 800,
+      tailMs: 2000,
+      masterGain: 0.6,
+      crossfadeMs: 800,
+      trimSilence: true,
+    },
+    rhythm: { beatSync: false, toleranceMs: 500 },
+    audio: {
+      ducking: null,
+      loudness: null,
+      liveGain: 1,
+      declickMs: 50,
+      normalizeClips: true,
+      musicToLiveMaxRatio: 0.5,
+    },
+  }),
+  // Reels
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb10": advance({
+    frame: { background: "blur", color: null, blurPx: 20, fit: "cover" },
+    photos: { motion: "auto", zoomPct: 15, panPct: 20 },
+    cuts: {
+      minDurationMs: 500,
+      maxDurationMs: 1500,
+      transitions: ["cut", "flash"],
+      dissolveMs: 200,
+      maxTransitionMs: 400,
+      onePerDuplicateGroup: true,
+      maxUsesPerItem: 1,
+    },
+    speech: {
+      protectPhrases: true,
+      paddingMs: 80,
+      maxStretchMs: 400,
+      avoidOverlap: false,
+      minPhraseMs: 200,
+    },
+    music: {
+      useSections: true,
+      fadeInMs: 120,
+      fadeOutMs: 200,
+      tailMs: 600,
+      masterGain: 1,
+      crossfadeMs: 200,
+      trimSilence: true,
+    },
+    rhythm: { beatSync: true, toleranceMs: 250 },
+    audio: {
+      ducking: null,
+      loudness: null,
+      liveGain: 0.4,
+      declickMs: 40,
+      normalizeClips: false,
+      musicToLiveMaxRatio: null,
+    },
+  }),
+  // Just for me
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb11": advance({
+    frame: { background: "blur", color: null, blurPx: 20, fit: "contain" },
+    photos: { motion: "none", zoomPct: 0, panPct: 0 },
+    cuts: {
+      minDurationMs: 3000,
+      maxDurationMs: 6000,
+      transitions: ["cut"],
+      dissolveMs: 0,
+      maxTransitionMs: 0,
+      onePerDuplicateGroup: true,
+      maxUsesPerItem: 2,
+    },
+    speech: {
+      protectPhrases: true,
+      paddingMs: 250,
+      maxStretchMs: 1500,
+      avoidOverlap: true,
+      minPhraseMs: 250,
+    },
+    music: {
+      useSections: false,
+      fadeInMs: 800,
+      fadeOutMs: 1000,
+      tailMs: 2500,
+      masterGain: 0.45,
+      crossfadeMs: 800,
+      trimSilence: true,
+    },
+    rhythm: { beatSync: false, toleranceMs: 500 },
+    audio: {
+      ducking: null,
+      loudness: null,
+      liveGain: 1,
+      declickMs: 50,
+      normalizeClips: true,
+      musicToLiveMaxRatio: 0.35,
+    },
+  }),
+  // Teaser
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02": advance({
+    frame: { background: "blur", color: null, blurPx: 20, fit: "cover" },
+    photos: { motion: "zoom_in", zoomPct: 12, panPct: 10 },
+    cuts: {
+      minDurationMs: 800,
+      maxDurationMs: 3000,
+      transitions: ["cut", "dissolve", "flash"],
+      dissolveMs: 300,
+      maxTransitionMs: 600,
+      onePerDuplicateGroup: true,
+      maxUsesPerItem: 1,
+    },
+    speech: {
+      protectPhrases: true,
+      paddingMs: 100,
+      maxStretchMs: 500,
+      avoidOverlap: true,
+      minPhraseMs: 250,
+    },
+    music: {
+      useSections: true,
+      fadeInMs: 200,
+      fadeOutMs: 400,
+      tailMs: 800,
+      masterGain: 0.9,
+      crossfadeMs: 300,
+      trimSilence: true,
+    },
+    rhythm: { beatSync: true, toleranceMs: 300 },
+    audio: {
+      ducking: null,
+      loudness: null,
+      liveGain: 0.8,
+      declickMs: 40,
+      normalizeClips: false,
+      musicToLiveMaxRatio: 1.5,
+    },
+  }),
+  // Bloopers
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb12": advance({
+    frame: { background: "blur", color: null, blurPx: 20, fit: "cover" },
+    photos: { motion: "auto", zoomPct: 12, panPct: 15 },
+    cuts: {
+      minDurationMs: 1000,
+      maxDurationMs: 2000,
+      transitions: ["cut", "flash"],
+      dissolveMs: 150,
+      maxTransitionMs: 300,
+      onePerDuplicateGroup: true,
+      maxUsesPerItem: 1,
+    },
+    speech: {
+      protectPhrases: true,
+      paddingMs: 80,
+      maxStretchMs: 400,
+      avoidOverlap: true,
+      minPhraseMs: 200,
+    },
+    music: {
+      useSections: true,
+      fadeInMs: 200,
+      fadeOutMs: 300,
+      tailMs: 800,
+      masterGain: 0.9,
+      crossfadeMs: 250,
+      trimSilence: true,
+    },
+    rhythm: { beatSync: true, toleranceMs: 250 },
+    audio: {
+      ducking: null,
+      loudness: null,
+      liveGain: 1.1,
+      declickMs: 40,
+      normalizeClips: true,
+      musicToLiveMaxRatio: 0.9,
+    },
+  }),
+  // For the friends
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb13": advance({
+    frame: { background: "blur", color: null, blurPx: 20, fit: "cover" },
+    photos: { motion: "zoom_out", zoomPct: 10, panPct: 0 },
+    cuts: {
+      minDurationMs: 1000,
+      maxDurationMs: 2500,
+      transitions: ["cut", "flash"],
+      dissolveMs: 150,
+      maxTransitionMs: 300,
+      onePerDuplicateGroup: true,
+      maxUsesPerItem: 2,
+    },
+    speech: {
+      protectPhrases: true,
+      paddingMs: 100,
+      maxStretchMs: 500,
+      avoidOverlap: false,
+      minPhraseMs: 250,
+    },
+    music: {
+      useSections: true,
+      fadeInMs: 200,
+      fadeOutMs: 300,
+      tailMs: 1000,
+      masterGain: 0.9,
+      crossfadeMs: 250,
+      trimSilence: true,
+    },
+    rhythm: { beatSync: true, toleranceMs: 300 },
+    audio: {
+      ducking: null,
+      loudness: null,
+      liveGain: 1.2,
+      declickMs: 40,
+      normalizeClips: true,
+      musicToLiveMaxRatio: 1,
+    },
+  }),
+  // Short
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb14": advance({
+    frame: { background: "blur", color: null, blurPx: 20, fit: "cover" },
+    photos: { motion: "zoom_in", zoomPct: 10, panPct: 0 },
+    cuts: {
+      minDurationMs: 1000,
+      maxDurationMs: 2000,
+      transitions: ["cut"],
+      dissolveMs: 0,
+      maxTransitionMs: 0,
+      onePerDuplicateGroup: true,
+      maxUsesPerItem: 1,
+    },
+    speech: {
+      protectPhrases: true,
+      paddingMs: 60,
+      maxStretchMs: 300,
+      avoidOverlap: false,
+      minPhraseMs: 300,
+    },
+    music: {
+      useSections: true,
+      fadeInMs: 150,
+      fadeOutMs: 250,
+      tailMs: 500,
+      masterGain: 1,
+      crossfadeMs: 200,
+      trimSilence: true,
+    },
+    rhythm: { beatSync: true, toleranceMs: 250 },
+    audio: {
+      ducking: null,
+      loudness: null,
+      liveGain: 0.7,
+      declickMs: 40,
+      normalizeClips: false,
+      musicToLiveMaxRatio: 1.2,
+    },
+  }),
+  // Film
+  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb04": advance({
+    frame: { background: "blur", color: null, blurPx: 28, fit: "contain" },
+    photos: { motion: "auto", zoomPct: 8, panPct: 0 },
+    cuts: {
+      minDurationMs: 3000,
+      maxDurationMs: 6000,
+      transitions: ["cut", "dissolve"],
+      dissolveMs: 700,
+      maxTransitionMs: 1200,
+      onePerDuplicateGroup: true,
+      maxUsesPerItem: 2,
+    },
+    speech: {
+      protectPhrases: true,
+      paddingMs: 250,
+      maxStretchMs: 1500,
+      avoidOverlap: true,
+      minPhraseMs: 250,
+    },
+    music: {
+      useSections: true,
+      fadeInMs: 800,
+      fadeOutMs: 1200,
+      tailMs: 2500,
+      masterGain: 0.65,
+      crossfadeMs: 1000,
+      trimSilence: true,
+    },
+    rhythm: { beatSync: false, toleranceMs: 500 },
+    audio: {
+      ducking: null,
+      loudness: null,
+      liveGain: 1,
+      declickMs: 50,
+      normalizeClips: true,
+      musicToLiveMaxRatio: 0.5,
+    },
+  }),
+};
 
 const TEMPLATES: Template[] = [
   {
@@ -244,6 +577,10 @@ const TEMPLATES: Template[] = [
     },
   },
 ];
+
+for (const template of TEMPLATES) {
+  template.settings.advanceSettings = ADVANCE[template.id] ?? null;
+}
 
 export async function seedMontageTemplates(): Promise<void> {
   for (const template of TEMPLATES) {

@@ -25,8 +25,15 @@ export type MontageManifest = {
   editingParams: MontageEditingStageParams | null;
 };
 
+export type MontageJournalPreparation = {
+  source: "template" | "defaults";
+  provided: MontageAdvanceSetting | null;
+  resolved: MontageAdvanceSetting;
+};
+
 export type MontageJournal = {
   directing: MontageJournalDirecting | null;
+  preparation: MontageJournalPreparation | null;
 };
 
 export type MontageJournalDirecting = {
@@ -39,6 +46,7 @@ export type MontagePreparationStageConfig = MontageSetting &
     templateId: TemplateId | null;
     name: string | null;
     level: MontageLevel;
+    advanceSettings: MontageAdvanceSetting | null;
   };
 
 export type MontageDirectingStageInput = {
@@ -56,14 +64,84 @@ export type MontageSetting = {
   musicIds: MediaId[];
 };
 
+export type MontageAdvanceSetting = {
+  frame: {
+    background: "black" | "blur" | "color" | null; // what fills the empty frame
+    color: string | null; // hex color for color fill
+    blurPx: number | null; // blur radius for blur fill
+    fit: "contain" | "cover" | null; // fit inside or fill by cropping
+  } | null;
+  photos: {
+    motion: "none" | "zoom_in" | "zoom_out" | "auto" | null; // default; director wins
+    zoomPct: number | null; // total zoom over a still shot, percent
+    panPct: number | null; // horizontal pan over a still shot, percent
+  } | null;
+  cuts: {
+    minDurationMs: number | null; // shortest shot
+    maxDurationMs: number | null; // longest shot
+    transitions: ("cut" | "dissolve" | "dip_black" | "flash")[] | null; // allowed transition kinds
+    dissolveMs: number | null; // crossfade length
+    maxTransitionMs: number | null; // longest overlap
+    onePerDuplicateGroup: boolean | null; // at most one shot per duplicate group
+    maxUsesPerItem: number | null; // how often one item may appear
+  } | null;
+  speech: {
+    protectPhrases: boolean | null; // keep cuts out of spoken words
+    paddingMs: number | null; // silence kept around a phrase
+    maxStretchMs: number | null; // max growth to finish a phrase
+    avoidOverlap: boolean | null; // never overlap two speech shots
+    minPhraseMs: number | null; // ignore phrases shorter than this
+  } | null;
+  music: {
+    useSections: boolean | null; // pace shots by music sections
+    fadeInMs: number | null; // music fade-in
+    fadeOutMs: number | null; // music fade-out
+    tailMs: number | null; // music after the last shot
+    masterGain: number | null; // overall music level
+    crossfadeMs: number | null; // crossfade between music cues
+    trimSilence: boolean | null; // trim leading and trailing silence
+  } | null;
+  rhythm: {
+    beatSync: boolean | null; // snap cuts to the beat
+    toleranceMs: number | null; // how far a cut may move
+  } | null;
+  audio: {
+    ducking: {
+      threshold: number | null; // live level that ducks music
+      ratio: number | null; // how hard music drops
+      attackMs: number | null; // ducking reaction time
+      releaseMs: number | null; // ducking recovery time
+    } | null;
+    loudness: {
+      targetLufs: number | null; // final loudness target
+      truePeakDb: number | null; // peak ceiling
+      rangeLu: number | null; // allowed loudness range
+    } | null;
+    liveGain: number | null; // overall live sound level
+    declickMs: number | null; // edge fade to avoid clicks
+    normalizeClips: boolean | null; // even out clips before the mix
+    musicToLiveMaxRatio: number | null; // max music level relative to live sound
+  } | null;
+  output: {
+    fps: 24 | 25 | 30 | 50 | 60 | null; // output frame rate
+    crf: number | null; // quality; lower is better
+    preset: "veryfast" | "fast" | "medium" | "slow" | null; // encoder speed
+    audioBitrateKbps: number | null; // output audio bitrate
+  } | null;
+};
+
 export type MontageSource = {
   includeItemIds: ProjectItemId[];
   requiredItemIds: ProjectItemId[];
 };
 
+export type MontageTemplateSettings = MontageSetting & {
+  advanceSettings: MontageAdvanceSetting | null;
+};
+
 export type MontageTemplate = {
   id: TemplateId;
-  settings: MontageSetting;
+  settings: MontageTemplateSettings;
   coverId: MediaId | null;
   about: Record<
     Language,

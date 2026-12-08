@@ -1,3 +1,4 @@
+import type { MontageAdvanceSetting } from "../../types/montage.ts";
 import type { Language } from "./user.ts";
 
 export type MontageStage = "analysis" | "preparation" | "directing" | "editing";
@@ -20,6 +21,11 @@ export type MontageOrderResponse = MontageSettingsResponse & {
   templateId: string | null;
   name: string | null;
   level: MontageLevel;
+  advanceSettings: MontageAdvanceSetting | null;
+};
+
+export type MontageTemplateSettingsResponse = MontageSettingsResponse & {
+  advanceSettings: MontageAdvanceSetting | null;
 };
 
 export type MontagePreviewResponse = {
@@ -38,8 +44,15 @@ export type MontageJournalDirectingResponse = {
   usedItemIds: string[];
 };
 
+export type MontageJournalPreparationResponse = {
+  source: "template" | "defaults";
+  provided: MontageAdvanceSetting | null;
+  resolved: MontageAdvanceSetting;
+};
+
 export type MontageJournalResponse = {
   directing: MontageJournalDirectingResponse | null;
+  preparation: MontageJournalPreparationResponse | null;
 };
 
 export type MontageResponse = {
@@ -72,7 +85,7 @@ export type MontageTemplateResponse = {
       description: string;
     }
   >;
-  settings: MontageSettingsResponse;
+  settings: MontageTemplateSettingsResponse;
   coverId: string | null;
   coverUrl: string | null;
   referenceMediaId: string | null;

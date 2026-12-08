@@ -19,6 +19,7 @@ import { spendProjectTokens, spendUserTokens } from "../consumable/commands.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
 import type { MontagePrice } from "../settings/defaults.ts";
 import { analysisLevel, analysisPrice, montageLevel, montagePrice } from "../settings/settings.ts";
+import { normalizeAdvanceSettings, validateAdvanceSettings } from "./advance.ts";
 import { validateOrder } from "./validate.ts";
 
 const columns = sql`
@@ -94,9 +95,12 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
   const analysisDefault = await analysisLevel();
   const order = await validateOrder(input.projectId, input.config, analysisDefault);
   const problems = [...order.problems];
-  if (input.templateId !== null && !(await getTemplate(input.templateId))) {
+  const template = input.templateId === null ? undefined : await getTemplate(input.templateId);
+  if (input.templateId !== null && template === undefined) {
     problems.push(`template ${input.templateId} does not exist`);
   }
+  const advanceSettings = template?.settings.advanceSettings ?? null;
+  if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
   if (problems.length > 0) return { denial: "invalid", problems };
 
   const level = input.config.level ?? (await montageLevel());
@@ -113,6 +117,7 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
           name: input.config.name ?? null,
           templateId: input.templateId,
           level,
+          advanceSettings,
         },
         directingInput: null,
         editingParams: null,
@@ -184,9 +189,12 @@ export async function previewMontage(input: {
   const analysisDefault = await analysisLevel();
   const order = await validateOrder(input.projectId, input.config, analysisDefault);
   const problems = [...order.problems];
-  if (input.templateId !== null && !(await getTemplate(input.templateId))) {
+  const template = input.templateId === null ? undefined : await getTemplate(input.templateId);
+  if (input.templateId !== null && template === undefined) {
     problems.push(`template ${input.templateId} does not exist`);
   }
+  const advanceSettings = template?.settings.advanceSettings ?? null;
+  if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
   if (problems.length > 0) return { problems, tokens: 0 };
   const targets = new Map<MediaId, AnalysisTarget>();
   for (const item of order.items) {
@@ -244,8 +252,20 @@ export async function setMontageStatus(
   return rows.length > 0;
 }
 
+type TemplateRow = Omit<MontageTemplate, "settings"> & {
+  settings: MontageSetting & { advanceSettings?: unknown };
+};
+
+const templateFrom = (row: TemplateRow): MontageTemplate => ({
+  ...row,
+  settings: {
+    ...row.settings,
+    advanceSettings: normalizeAdvanceSettings(row.settings.advanceSettings),
+  },
+});
+
 export async function listTemplates(): Promise<MontageTemplate[]> {
-  return sql<MontageTemplate[]>`
+  const rows = await sql<TemplateRow[]>`
     select
       id,
       settings,
@@ -255,10 +275,11 @@ export async function listTemplates(): Promise<MontageTemplate[]> {
     from montage_templates
     order by about -> 'en' ->> 'name'
   `;
+  return rows.map(templateFrom);
 }
 
 export async function getTemplate(id: TemplateId): Promise<MontageTemplate | undefined> {
-  const [row] = await sql<MontageTemplate[]>`
+  const [row] = await sql<TemplateRow[]>`
     select
       id,
       settings,
@@ -268,5 +289,5 @@ export async function getTemplate(id: TemplateId): Promise<MontageTemplate | und
     from montage_templates
     where id = ${id}
   `;
-  return row;
+  return row === undefined ? undefined : templateFrom(row);
 }
