@@ -18,8 +18,6 @@ import {
   MUSIC_GRADING_KEY,
 } from "../../../src/services/settings/defaults.ts";
 
-const PROVIDER_RATES_KEY = "ai.providerRates";
-
 type Json = Parameters<typeof sql.json>[0];
 
 const SETTINGS: { key: string; value: Json }[] = [
@@ -58,21 +56,13 @@ const SETTINGS: { key: string; value: Json }[] = [
     key: MONTAGE_PRICE_KEY,
     value: DEFAULT_MONTAGE_PRICE,
   },
-  {
-    key: PROVIDER_RATES_KEY,
-    value: {
-      "gemini-3.8-flash": {
-        inputPerMillionUsd: 0.75,
-        outputPerMillionUsd: 3.75,
-        cachedInputPerMillionUsd: 0.075,
-      },
-    },
-  },
 ];
 
 export async function seedSettings(): Promise<void> {
   // The single grading list became three scored blocks; drop the leftover.
   await sql`delete from settings where key = 'analysis.grading'`;
+  // Cost now comes from the OpenRouter response; drop the local rate table.
+  await sql`delete from settings where key = 'ai.providerRates'`;
   for (const setting of SETTINGS) {
     await sql`
       insert into settings (key, value)

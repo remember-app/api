@@ -1,6 +1,6 @@
 import type { AISessionId, JobId } from "./id.ts";
 
-export type AIProvider = "gemini";
+export type AIProvider = "openrouter";
 
 export type AISessionOperation = "photo" | "video" | "audio" | "text";
 
@@ -12,24 +12,23 @@ export type AIToolCall = {
   arguments: unknown;
 };
 
-export type AIToolResult = {
-  callId: string;
-  name: string;
+export type AIMessageSummary = {
+  role: string;
   text: string;
-  isError: boolean;
+  blobs: string[];
+  toolCallId: string | null;
+  toolCalls: AIToolCall[];
 };
 
 export type AITranscriptEntry = {
   at: string;
   input: {
-    text: string;
-    blobs: string[];
-    toolResults: AIToolResult[];
+    messages: AIMessageSummary[];
   };
   output: {
     text: string;
     toolCalls: AIToolCall[];
-    interactionId: string | null;
+    responseId: string | null;
   };
 };
 
