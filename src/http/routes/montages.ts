@@ -14,6 +14,7 @@ import {
   previewMontage,
   retryMontage,
 } from "../../services/montage/montage.ts";
+import { listPreferences } from "../../services/montage/preferences.ts";
 import { accessOf, canContribute } from "../../services/project/access.ts";
 import { removeTokens } from "../../services/push/commands.ts";
 import { montageFailedMessage, movieReadyMessage } from "../../services/push/messages.ts";
@@ -37,6 +38,7 @@ const configBody = {
     level: { type: ["string", "null"], enum: ["low", "medium", "high", null] },
     targetSeconds: { type: "integer", minimum: 1 },
     prompt: { type: ["string", "null"], maxLength: 4000 },
+    preferences: { type: "array", uniqueItems: true, items: { type: "string" } },
     includeItemIds: {
       type: "array",
       minItems: 1,
@@ -113,6 +115,16 @@ export function montageRoutes(app: FastifyInstance) {
     },
   );
 
+  app.get<{ Params: ProjectParams }>(
+    "/projects/:projectId/montage-preferences",
+    { preHandler: app.authenticate },
+    async (request, reply) => {
+      const access = await memberAccess(request.params.projectId, request.authenticated!.user.id);
+      if (!access) return fail(reply, 404, "not_found");
+      return listPreferences();
+    },
+  );
+
   app.post<{
     Params: ProjectParams;
     Body: {
@@ -133,6 +145,7 @@ export function montageRoutes(app: FastifyInstance) {
         config: {
           targetSeconds: request.body.config.targetSeconds,
           prompt: request.body.config.prompt ?? null,
+          preferences: request.body.config.preferences ?? [],
           dimensions: request.body.config.dimensions,
           includeItemIds: request.body.config.includeItemIds,
           requiredItemIds: request.body.config.requiredItemIds ?? [],
@@ -177,6 +190,7 @@ export function montageRoutes(app: FastifyInstance) {
           name: request.body.config.name ?? null,
           targetSeconds: request.body.config.targetSeconds,
           prompt: request.body.config.prompt ?? null,
+          preferences: request.body.config.preferences ?? [],
           dimensions: request.body.config.dimensions,
           includeItemIds: request.body.config.includeItemIds,
           requiredItemIds: request.body.config.requiredItemIds ?? [],

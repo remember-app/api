@@ -1,4 +1,12 @@
-import type { MediaId, MontageId, ProjectId, ProjectItemId, TemplateId, UserId } from "./id.ts";
+import type {
+  MediaId,
+  MontageId,
+  MontagePreferenceId,
+  ProjectId,
+  ProjectItemId,
+  TemplateId,
+  UserId,
+} from "./id.ts";
 import type { MediaDimension } from "./mediaItem.ts";
 import type { Language } from "./user.ts";
 
@@ -48,8 +56,9 @@ export type MontageJournalDirecting = {
   usedItemIds: ProjectItemId[];
 };
 
-export type MontagePreparationStageConfig = MontageSetting &
+export type MontagePreparationStageConfig = Omit<MontageSetting, "preferences"> &
   MontageSource & {
+    preferences: MontagePreferenceSelection[];
     templateId: TemplateId | null;
     name: string | null;
     level: MontageLevel;
@@ -67,6 +76,7 @@ export type MontageEditingStageParams = {
 export type MontageSetting = {
   targetSeconds: number;
   prompt: string | null;
+  preferences: MontagePreferenceId[];
   dimensions: MediaDimension;
   musicIds: MediaId[];
 };
@@ -142,7 +152,32 @@ export type MontageSource = {
   requiredItemIds: ProjectItemId[];
 };
 
-export type MontageTemplateSettings = MontageSetting & {
+export type MontagePreferenceGroup = {
+  id: string;
+  about: Record<Language, { name: string; description: string | null }>;
+  multiple: boolean;
+  position: number;
+};
+
+export type MontagePreference = {
+  id: MontagePreferenceId;
+  groupId: string;
+  about: Record<Language, { name: string; description: string | null }>;
+  prompt: string;
+  path: string | null;
+  value: unknown;
+  position: number;
+};
+
+export type MontagePreferenceSelection = {
+  id: MontagePreferenceId;
+  groupId: string;
+  prompt: string;
+};
+
+export type MontageTemplateSettings = Omit<MontageSetting, "dimensions" | "preferences"> & {
+  dimensions: MediaDimension | null;
+  preferences: MontagePreferenceId[];
   advanceSettings: MontageAdvanceSetting | null;
 };
 

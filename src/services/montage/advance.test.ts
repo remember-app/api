@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeAdvanceSettings, validateAdvanceSettings } from "./advance.ts";
+import {
+  advancePathExists,
+  applyAdvanceChanges,
+  normalizeAdvanceSettings,
+  validateAdvanceSettings,
+} from "./advance.ts";
 
 test("null stays null and a partial block fills every leaf", () => {
   assert.equal(normalizeAdvanceSettings(null), null);
@@ -67,4 +72,24 @@ test("a template block passes", () => {
     },
   };
   assert.deepEqual(validateAdvanceSettings(settings), []);
+});
+
+test("preference changes land on the nested key and keep the rest", () => {
+  const base = normalizeAdvanceSettings({});
+  assert.ok(base);
+  const patched = applyAdvanceChanges(base, [
+    { path: "cuts.onePerDuplicateGroup", value: true },
+    { path: "photos.motion", value: "zoom_in" },
+  ]);
+  assert.equal(patched.cuts?.onePerDuplicateGroup, true);
+  assert.equal(patched.photos?.motion, "zoom_in");
+  assert.equal(patched.cuts?.minDurationMs, null);
+  assert.deepEqual(validateAdvanceSettings(patched), []);
+});
+
+test("preference paths must land on a known setting", () => {
+  assert.equal(advancePathExists("cuts.onePerDuplicateGroup"), true);
+  assert.equal(advancePathExists("audio.ducking.threshold"), true);
+  assert.equal(advancePathExists("cuts.unknown"), false);
+  assert.equal(advancePathExists("cuts"), false);
 });

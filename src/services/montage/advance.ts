@@ -172,3 +172,43 @@ export function normalizeAdvanceSettings(value: unknown): MontageAdvanceSetting 
   if (value === null || value === undefined) return null;
   return normalize(value, SHAPE) as MontageAdvanceSetting;
 }
+
+export type AdvanceChange = {
+  path: string;
+  value: unknown;
+};
+
+export function advancePathExists(path: string): boolean {
+  const keys = path.split(".");
+  let shape: Shape = SHAPE;
+  for (const [index, key] of keys.entries()) {
+    const nested = shape[key];
+    if (nested === undefined) return false;
+    if (index === keys.length - 1) return typeof nested === "function";
+    if (typeof nested === "function") return false;
+    shape = nested;
+  }
+  return false;
+}
+
+export function applyAdvanceChanges(
+  settings: MontageAdvanceSetting,
+  changes: readonly AdvanceChange[],
+): MontageAdvanceSetting {
+  const next = structuredClone(settings) as unknown as Record<string, unknown>;
+  for (const change of changes) {
+    const keys = change.path.split(".");
+    const leaf = keys.pop();
+    if (leaf === undefined || leaf === "") continue;
+    let node = next;
+    for (const key of keys) {
+      const child = node[key];
+      if (child === null || typeof child !== "object" || Array.isArray(child)) {
+        node[key] = {};
+      }
+      node = node[key] as Record<string, unknown>;
+    }
+    node[leaf] = structuredClone(change.value);
+  }
+  return normalize(next, SHAPE) as MontageAdvanceSetting;
+}

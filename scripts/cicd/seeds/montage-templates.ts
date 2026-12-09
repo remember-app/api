@@ -1,5 +1,6 @@
 import { sql } from "../../../src/integrations/db/index.ts";
 import type { MontageAdvanceSetting } from "../../../src/types/montage.ts";
+import { PREFERENCE_IDS } from "./montage-preferences.ts";
 import { musicMediaId } from "./music.manifest.ts";
 
 type Template = {
@@ -8,8 +9,9 @@ type Template = {
   settings: {
     advanceSettings?: MontageAdvanceSetting | null;
     targetSeconds: number;
-    prompt: string;
-    dimensions: { width: number; height: number };
+    prompt: string | null;
+    preferences: string[];
+    dimensions: { width: number; height: number } | null;
     musicIds: string[];
   };
 };
@@ -370,11 +372,8 @@ const TEMPLATES: Template[] = [
         musicMediaId("i-love-you-grandma.mp3"),
         musicMediaId("our-journey.mp3"),
       ],
-      prompt:
-        "Ролик для семейного чата: смотреть будут с телефона, часто старшие. Спокойный темп, " +
-        "кадры по 3–5 секунд, мягкие наплывания, без быстрой резки. Живой звук и голоса — " +
-        "главное, музыка тихо под ними и никогда не закрывает речь. Простые склейки, ничего " +
-        "лишнего и никакой суеты.",
+      prompt: null,
+      preferences: [PREFERENCE_IDS.paceCalm, PREFERENCE_IDS.chronological],
     },
   },
   {
@@ -397,13 +396,8 @@ const TEMPLATES: Template[] = [
         musicMediaId("c-b-p-d.mp3"),
         musicMediaId("karma.mp3"),
       ],
-      prompt:
-        "Вертикальный ролик для Reels. Первая секунда — самый сильный кадр, дальше не " +
-        "отпускать: кадры по 0,5–1,5 секунды, склейки строго на бит музыки, к концу темп " +
-        "нарастает. Живой звук почти выключить, ритм держит музыка. Только кадры, которые " +
-        "работают сами по себе: действие, эмоции, движение; ничего статичного, пустого и " +
-        "затянутого. На самых сильных кадрах — короткий резкий наезд. Сюжета нет: открыть " +
-        "самым громким моментом, закончить вторым по силе.",
+      prompt: null,
+      preferences: [PREFERENCE_IDS.paceFast, PREFERENCE_IDS.highlights],
     },
   },
   {
@@ -420,20 +414,15 @@ const TEMPLATES: Template[] = [
     },
     settings: {
       targetSeconds: 90,
-      dimensions: LANDSCAPE,
+      dimensions: null,
       musicIds: [
         musicMediaId("thinking-of-home.mp3"),
         musicMediaId("these-nights.mp3"),
         musicMediaId("sweet-september.mp3"),
         musicMediaId("day-dreamin-with-u.mp3"),
       ],
-      prompt:
-        "Ролик для себя, не на показ: сохранить событие таким, каким оно было. Порядок по ходу " +
-        "съёмки, каждый кадр держать столько, сколько нужно, чтобы вспомнить момент — 3–6 " +
-        "секунд. Не резать то, что дорого, даже если рядом есть кадр красивее. Живой звук и " +
-        "разговоры сохранить, музыку держать тихо и только фоном. Никаких наездов и нарядных " +
-        "переходов: простые склейки. Пропустить пустые и повторяющиеся кадры, но не выбрасывать " +
-        "ничего характерного.",
+      prompt: null,
+      preferences: [PREFERENCE_IDS.paceSlow, PREFERENCE_IDS.chronological],
     },
   },
   {
@@ -456,11 +445,8 @@ const TEMPLATES: Template[] = [
         musicMediaId("epical-drums-01.mp3"),
         musicMediaId("epical-drums-05.mp3"),
       ],
-      prompt:
-        "Интрига: начать с одной цепляющей детали и вести к нарастанию. Чем дальше, тем " +
-        "короче кадры и резче склейки, в конце кульминация под музыку. Главное не " +
-        "показывать целиком и не выдавать финал. Живой звук — короткими акцентами, ведёт " +
-        "музыка.",
+      prompt: null,
+      preferences: [PREFERENCE_IDS.paceFast, PREFERENCE_IDS.storyArc],
     },
   },
   {
@@ -483,12 +469,8 @@ const TEMPLATES: Template[] = [
         musicMediaId("fun-and-games.mp3"),
         musicMediaId("kidding-around.mp3"),
       ],
-      prompt:
-        "Смешное и неловкое, если оно есть в материале: провалы, неудачные дубли, нелепые " +
-        "лица, кто-то не туда посмотрел или влез в кадр. Искать нелепость и неожиданность, а " +
-        "не красоту: идеальный кадр сюда не нужен. Коротко и резко: 1–2 секунды, склейки встык, " +
-        "на самом смешном — резкий наезд. Живой звук поднять там, где смех, вскрик или неловкая " +
-        "тишина; музыка весёлая и лёгкая. Финальный кадр — самый нелепый.",
+      prompt: null,
+      preferences: [PREFERENCE_IDS.paceFast, PREFERENCE_IDS.highlights],
     },
   },
   {
@@ -512,12 +494,8 @@ const TEMPLATES: Template[] = [
         musicMediaId("this-our-year.mp3"),
         musicMediaId("c-b-p-d.mp3"),
       ],
-      prompt:
-        "Ролик для своих: громко, грязно и весело. Кадры по 1–2,5 секунды, склейки резкие, " +
-        "ритм держат живой звук и музыка наравне. Живой звук поднять до максимума там, где " +
-        "смех и крик; музыку не глушить. Показать всех, кто был, никого не забыть. Порядок — " +
-        "как шло событие: начало, разгар, самый угарный момент в конце. Никакой " +
-        "сентиментальности и долгих планов.",
+      prompt: null,
+      preferences: [PREFERENCE_IDS.paceMedium, PREFERENCE_IDS.chronological],
     },
   },
   {
@@ -540,12 +518,8 @@ const TEMPLATES: Template[] = [
         musicMediaId("positive-energy.mp3"),
         musicMediaId("sounds-good.mp3"),
       ],
-      prompt:
-        "Очень коротко: пятнадцать секунд, не больше. Пять-восемь лучших кадров по 1–2 " +
-        "секунды, склейки на бит, без переходов и пауз. Начать с самого сильного кадра и " +
-        "закончить не менее сильным. Живой звук — только на одном-двух акцентах (смех, крик, " +
-        "аплодисменты), остальное держит музыка. Каждый кадр должен что-то показывать: " +
-        "ничего лишнего и ничего статичного.",
+      prompt: null,
+      preferences: [PREFERENCE_IDS.paceVeryFast, PREFERENCE_IDS.highlights],
     },
   },
   {
@@ -569,11 +543,8 @@ const TEMPLATES: Template[] = [
         musicMediaId("a-new-life.mp3"),
         musicMediaId("lifes-a-movie.mp3"),
       ],
-      prompt:
-        "Настоящая история с дугой: начать с общего плана или тихой детали, пройти через " +
-        "событие, дать реакциям подышать, закончить сильным спокойным кадром. Кадры по 3–6 " +
-        "секунд, дольше, если момент того стоит. Живой звук и речь — там, где они несут " +
-        "историю, в остальном музыка. Наезды и наплывания мягкие, быстрой резки нет.",
+      prompt: null,
+      preferences: [PREFERENCE_IDS.paceSlow, PREFERENCE_IDS.storyArc],
     },
   },
 ];

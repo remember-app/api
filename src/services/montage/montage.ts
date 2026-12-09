@@ -6,12 +6,14 @@ import type { MediaId, MontageId, ProjectId, TemplateId, UserId } from "../../ty
 import type { MediaKind } from "../../types/mediaItem.ts";
 import type {
   Montage,
+  MontageAdvanceSetting,
   MontageLevel,
   MontageManifest,
   MontageSetting,
   MontageSource,
   MontageStatus,
   MontageTemplate,
+  MontageTemplateSettings,
 } from "../../types/montage.ts";
 import type { AnalysisLevel } from "../../types/project.ts";
 import { type ChargeView, createCharge, holdFunds } from "../charges/charges.ts";
@@ -19,7 +21,13 @@ import { modelPrice } from "../pricing/catalog.ts";
 import { analysisQuote, montageQuote } from "../pricing/quote.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
 import { aiModel, analysisLevel, billing, montageLevel } from "../settings/settings.ts";
-import { normalizeAdvanceSettings, validateAdvanceSettings } from "./advance.ts";
+import {
+  type AdvanceChange,
+  applyAdvanceChanges,
+  normalizeAdvanceSettings,
+  validateAdvanceSettings,
+} from "./advance.ts";
+import { resolvePreferences } from "./preferences.ts";
 import { validateOrder } from "./validate.ts";
 
 const baseColumns = sql`
@@ -97,15 +105,29 @@ class InsufficientFundsError extends Error {}
 const levelProblem = (level: MontageLevel): string | null =>
   level === "low" ? null : `montage level ${level} is not implemented yet; only low is available`;
 
+function resolveAdvanceSettings(
+  base: MontageAdvanceSetting | null,
+  changes: readonly AdvanceChange[],
+): MontageAdvanceSetting | null {
+  if (changes.length === 0) return base;
+  const filled = normalizeAdvanceSettings(base) ?? normalizeAdvanceSettings({});
+  if (filled === null) throw new Error("advance settings could not be initialized");
+  return applyAdvanceChanges(filled, changes);
+}
+
 export async function createMontage(input: NewMontage): Promise<CreateMontageResult> {
   const analysisDefault = await analysisLevel();
   const order = await validateOrder(input.projectId, input.config, analysisDefault);
-  const problems = [...order.problems];
+  const preferences = await resolvePreferences(input.config.preferences);
+  const problems = [...order.problems, ...preferences.problems];
   const template = input.templateId === null ? undefined : await getTemplate(input.templateId);
   if (input.templateId !== null && template === undefined) {
     problems.push(`template ${input.templateId} does not exist`);
   }
-  const advanceSettings = template?.settings.advanceSettings ?? null;
+  const advanceSettings = resolveAdvanceSettings(
+    template?.settings.advanceSettings ?? null,
+    preferences.changes,
+  );
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
   if (problems.length > 0) return { denial: "invalid", problems };
 
@@ -120,6 +142,7 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
       const manifest: MontageManifest = {
         preparationConfig: {
           ...input.config,
+          preferences: preferences.selections,
           name: input.config.name ?? null,
           templateId: input.templateId,
           level,
@@ -216,12 +239,16 @@ export async function previewMontage(input: {
   if (levelIssue !== null) return { problems: [levelIssue], quote: 0 };
   const analysisDefault = await analysisLevel();
   const order = await validateOrder(input.projectId, input.config, analysisDefault);
-  const problems = [...order.problems];
+  const preferences = await resolvePreferences(input.config.preferences);
+  const problems = [...order.problems, ...preferences.problems];
   const template = input.templateId === null ? undefined : await getTemplate(input.templateId);
   if (input.templateId !== null && template === undefined) {
     problems.push(`template ${input.templateId} does not exist`);
   }
-  const advanceSettings = template?.settings.advanceSettings ?? null;
+  const advanceSettings = resolveAdvanceSettings(
+    template?.settings.advanceSettings ?? null,
+    preferences.changes,
+  );
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
   if (problems.length > 0) return { problems, quote: 0 };
   const targets = new Map<MediaId, AnalysisTarget>();
@@ -318,7 +345,7 @@ export async function setMontageStatus(
 }
 
 type TemplateRow = Omit<MontageTemplate, "settings"> & {
-  settings: MontageSetting & { advanceSettings?: unknown };
+  settings: Omit<MontageTemplateSettings, "advanceSettings"> & { advanceSettings?: unknown };
 };
 
 const templateFrom = (row: TemplateRow): MontageTemplate => ({

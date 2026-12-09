@@ -15,6 +15,7 @@ export type SongId = string & { readonly __brand: "SongId" };
 export type MovieId = string & { readonly __brand: "MovieId" };
 export type MontageId = string & { readonly __brand: "MontageId" };
 export type TemplateId = string & { readonly __brand: "TemplateId" };
+export type MontagePreferenceId = string & { readonly __brand: "MontagePreferenceId" };
 
 export type SessionId = string & { readonly __brand: "SessionId" };
 

@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { sql } from "../../../src/integrations/db/index.ts";
 import { storageConfigured } from "../../../src/integrations/storage/s3.ts";
+import { seedMontagePreferences } from "./montage-preferences.ts";
 import { seedMontageTemplates } from "./montage-templates.ts";
 import { seedMusic } from "./music.ts";
 import { seedSettings } from "./settings.ts";
@@ -11,6 +12,7 @@ export async function seed(): Promise<void> {
   await seedSystemMedia();
   await seedMusic();
   await seedSettings();
+  await seedMontagePreferences();
   await seedMontageTemplates();
 }
 

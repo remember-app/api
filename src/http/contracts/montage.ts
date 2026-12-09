@@ -10,12 +10,14 @@ export type MontageLevel = "low" | "medium" | "high";
 export type MontageSettingsResponse = {
   targetSeconds: number;
   prompt: string | null;
+  preferences: string[];
   dimensions: { width: number; height: number };
   musicIds: string[];
   level?: MontageLevel;
 };
 
-export type MontageOrderResponse = MontageSettingsResponse & {
+export type MontageOrderResponse = Omit<MontageSettingsResponse, "preferences"> & {
+  preferences: MontagePreferenceSelectionResponse[];
   includeItemIds: string[];
   requiredItemIds: string[];
   templateId: string | null;
@@ -24,8 +26,41 @@ export type MontageOrderResponse = MontageSettingsResponse & {
   advanceSettings: MontageAdvanceSetting | null;
 };
 
-export type MontageTemplateSettingsResponse = MontageSettingsResponse & {
+export type MontageTemplateSettingsResponse = Omit<
+  MontageSettingsResponse,
+  "dimensions" | "preferences"
+> & {
+  dimensions: { width: number; height: number } | null;
+  preferences: string[];
   advanceSettings: MontageAdvanceSetting | null;
+};
+
+export type MontagePreferenceSelectionResponse = {
+  id: string;
+  groupId: string;
+  prompt: string;
+};
+
+export type MontagePreferenceGroupResponse = {
+  id: string;
+  about: Record<Language, { name: string; description: string | null }>;
+  multiple: boolean;
+  position: number;
+};
+
+export type MontagePreferenceResponse = {
+  id: string;
+  groupId: string;
+  about: Record<Language, { name: string; description: string | null }>;
+  prompt: string;
+  path: string | null;
+  value: unknown;
+  position: number;
+};
+
+export type MontagePreferencesResponse = {
+  groups: MontagePreferenceGroupResponse[];
+  preferences: MontagePreferenceResponse[];
 };
 
 export type MontageChargeResponse = {
