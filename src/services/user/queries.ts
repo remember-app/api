@@ -4,16 +4,22 @@ import type { UserId } from "../../types/id.ts";
 import type { User, UserPublic } from "../../types/user.ts";
 import { avatarUrls } from "../avatar/queries.ts";
 import { getConsumables } from "../consumable/queries.ts";
+import { storagePrice } from "../settings/settings.ts";
 import { isValidUsername, publicColumns, userColumns } from "./internal.ts";
 
 export type AccountView = User & {
   consumables: Consumable;
+  storagePrice: { perMb: number };
 };
 
 export async function accountView(userId: UserId): Promise<AccountView | undefined> {
   const user = await getUser(userId);
   if (!user) return undefined;
-  return { ...user, consumables: await getConsumables(userId) };
+  return {
+    ...user,
+    consumables: await getConsumables(userId),
+    storagePrice: await storagePrice(),
+  };
 }
 
 export async function getUser(id: UserId): Promise<User | undefined> {

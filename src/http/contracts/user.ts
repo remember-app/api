@@ -33,6 +33,9 @@ export type PublicUserResponse = {
 
 export type AccountResponse = UserResponse & {
   consumables: ConsumableResponse;
+  storagePrice: {
+    perMb: number;
+  };
 };
 
 export type StoragePurchaseRequest = {
