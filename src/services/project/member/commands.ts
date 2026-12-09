@@ -5,8 +5,7 @@ import type {
   ProjectMember,
   ProjectMemberRole,
 } from "../../../types/project.ts";
-import { adjustStorageSpend } from "../../consumable/commands.ts";
-import { type ConsumableRow, toConsumable } from "../../consumable/queries.ts";
+import { adjustProjectStorage } from "../../consumable/commands.ts";
 import { deleteMediaRows } from "../../media/commands.ts";
 import { findByUsername } from "../../user/queries.ts";
 import { accessOf, canContribute, isAdmin } from "../access.ts";
@@ -26,15 +25,17 @@ export async function addMember(
   if (role === "admin" && !isAdmin(access)) return { denial: "forbidden" };
   const target = await findByUsername(username);
   if (!target) return { denial: "not_found" };
-  const [row] = await sql<(Omit<ProjectMember, "consumables" | "avatarUrl"> & ConsumableRow)[]>`
+  const [row] = await sql<
+    (Omit<ProjectMember, "contributions" | "avatarUrl"> & {
+      money: string;
+      storage: string;
+    })[]
+  >`
     with member as (
       insert into project_members (project_id, user_id, role, invited_by)
       values (${projectId}, ${target.id}, ${role}, ${viewerId})
       on conflict (project_id, user_id) do nothing
-      returning
-        user_id, role, contribution,
-        tokens, tokens_spend, storage_bytes, storage_spend,
-        joined_at, invited_by
+      returning user_id, role, contribution, joined_at, invited_by
     )
     select
       m.user_id as "userId",
@@ -42,22 +43,22 @@ export async function addMember(
       u.name,
       m.role,
       m.contribution,
-      m.tokens,
-      m.tokens_spend as "tokensSpend",
-      m.storage_bytes as "storageBytes",
-      m.storage_spend as "storageSpend",
+      coalesce(mc.money, 0)::text as "money",
+      coalesce(mc.storage, 0)::text as "storage",
       m.joined_at as "joinedAt",
       m.invited_by as "invitedBy"
     from member m
     join users u on u.id = m.user_id
+    left join memory_contributions mc
+      on mc.project_id = ${projectId} and mc.user_id = m.user_id
   `;
   if (!row) return { denial: "conflict" };
-  const { tokens, tokensSpend, storageBytes, storageSpend, ...member } = row;
+  const { money, storage, ...member } = row;
   return {
     member: {
       ...member,
       avatarUrl: target.avatarUrl,
-      consumables: toConsumable({ tokens, tokensSpend, storageBytes, storageSpend }),
+      contributions: { money: Number(money), storage: Number(storage) },
     },
   };
 }
@@ -179,7 +180,7 @@ export async function removeMember(
         where id = any(${rows.map((row) => row.originalId) as MediaId[]})
       `;
       if (spent && Number(spent.bytes) > 0) {
-        await adjustStorageSpend(tx, projectId, targetId, -Number(spent.bytes));
+        await adjustProjectStorage(tx, projectId, -Number(spent.bytes));
       }
       await tx`delete from project_items where id = any(${itemIds})`;
     }

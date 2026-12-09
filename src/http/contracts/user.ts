@@ -1,13 +1,15 @@
 export type Language = "en" | "ru";
 
 export type ConsumableResponse = {
-  tokens: {
-    tokens: number;
-    spend: number;
+  money: {
+    balance: number;
+    hold: number;
+    available: number;
   };
   storage: {
-    bytes: number;
-    spend: number;
+    total: number;
+    used: number;
+    available: number;
   };
 };
 
@@ -30,6 +32,18 @@ export type PublicUserResponse = {
 };
 
 export type AccountResponse = UserResponse & {
+  consumables: ConsumableResponse;
+};
+
+export type StoragePurchaseRequest = {
+  storage: number;
+};
+
+export type StoragePurchaseResponse = {
+  purchase: {
+    storage: number;
+    cost: number;
+  };
   consumables: ConsumableResponse;
 };
 

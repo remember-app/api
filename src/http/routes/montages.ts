@@ -185,7 +185,7 @@ export function montageRoutes(app: FastifyInstance) {
         },
       });
       if ("denial" in result) {
-        if (result.denial === "insufficient_tokens") {
+        if (result.denial === "insufficient") {
           return fail(reply, 409, "capacity_exceeded");
         }
         return fail(reply, 400, "bad_request", result.problems);

@@ -159,14 +159,14 @@ export async function startUpload(input: StartUpload): Promise<StartResult> {
       return { denial: "too_many_files" };
     }
     const [space] = await sql<{ available: string }[]>`
-      select storage_bytes - storage_spend as available from projects where id = ${input.projectId}
+      select storage_bytes - storage_used as available from projects where id = ${input.projectId}
     `;
     if (!space || Number(space.available) < input.sizeBytes) {
       return { denial: "insufficient_storage" };
     }
   } else {
     const [space] = await sql<{ available: string }[]>`
-      select storage_bytes - storage_spend as available from users where id = ${input.userId}
+      select storage_bytes - storage_used as available from users where id = ${input.userId}
     `;
     if (!space || Number(space.available) < input.sizeBytes) {
       return { denial: "insufficient_storage" };
@@ -276,7 +276,7 @@ export async function completeMediaUpload(input: CompleteUpload): Promise<Comple
         if (!spent) throw new StorageFullError();
       } else {
         itemId = await createItem(row.projectId, media.id, row.kind, row.uploadedBy, tx);
-        const spent = await spendProjectStorage(tx, row.projectId, input.userId, bytes);
+        const spent = await spendProjectStorage(tx, row.projectId, bytes);
         if (!spent) throw new StorageFullError();
       }
       await enqueue("media_derive", row.id, tx);

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { config } from "../../config.ts";
+import { purchaseStorage } from "../../services/storage/purchase.ts";
 import { deleteAccount, setLanguage, setName, setUsername } from "../../services/user/commands.ts";
 import {
   accountView,
@@ -8,6 +9,13 @@ import {
   usernameAvailable,
 } from "../../services/user/queries.ts";
 import { fail } from "../errors.ts";
+
+const storageBody = {
+  type: "object",
+  required: ["storage"],
+  additionalProperties: false,
+  properties: { storage: { type: "integer", minimum: 1048576 } },
+} as const;
 
 const usernameBody = {
   type: "object",
@@ -43,6 +51,20 @@ export function userRoutes(app: FastifyInstance) {
     if (!account) return fail(reply, 404, "not_found");
     return account;
   });
+
+  app.post<{ Body: { storage: number } }>(
+    "/me/storage",
+    { schema: { body: storageBody }, preHandler: app.authenticate },
+    async (request, reply) => {
+      const result = await purchaseStorage(request.authenticated!.user.id, request.body.storage);
+      if ("denial" in result) {
+        return result.denial === "invalid"
+          ? fail(reply, 400, "bad_request")
+          : fail(reply, 409, "conflict");
+      }
+      return result;
+    },
+  );
 
   app.delete("/me", { preHandler: app.authenticate }, async (request, reply) => {
     const result = await deleteAccount(request.authenticated!.user.id);

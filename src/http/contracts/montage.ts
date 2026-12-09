@@ -28,9 +28,15 @@ export type MontageTemplateSettingsResponse = MontageSettingsResponse & {
   advanceSettings: MontageAdvanceSetting | null;
 };
 
+export type MontageChargeResponse = {
+  quote: number;
+  actual: number | null;
+  status: "quoted" | "charged" | "cancelled";
+};
+
 export type MontagePreviewResponse = {
   problems: string[];
-  tokens: number;
+  quote: number;
 };
 
 export type MontageManifestResponse = {
@@ -62,6 +68,7 @@ export type MontageResponse = {
   status: MontageStatus;
   manifest: MontageManifestResponse;
   journal: MontageJournalResponse;
+  charge: MontageChargeResponse | null;
   createdAt: string;
   error: string | null;
 };

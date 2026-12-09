@@ -1,7 +1,7 @@
 import { type Db, sql } from "../../integrations/db/index.ts";
 import type { MediaId, ProjectId, UserId } from "../../types/id.ts";
 import type { MediaFormat, MediaItem, MediaKind, MediaMeta } from "../../types/mediaItem.ts";
-import { adjustStorageSpend } from "../consumable/commands.ts";
+import { adjustProjectStorage } from "../consumable/commands.ts";
 import { accessOf, isAdmin } from "../project/access.ts";
 import { getItemByMedia } from "../project/item/queries.ts";
 import { type MediaRow, mediaColumns, toMedia } from "./internal.ts";
@@ -135,7 +135,7 @@ export async function removeMedia(
     ...Object.values(item.previewsIds ?? {}),
   ].filter((id): id is MediaId => id !== undefined && id !== null);
   const keys = await sql.begin(async (tx) => {
-    await adjustStorageSpend(tx, projectId, item.uploadedBy, -media.bytes);
+    await adjustProjectStorage(tx, projectId, -media.bytes);
     await tx`delete from project_items where project_id = ${projectId} and id = ${item.id}`;
     await tx`
       delete from jobs

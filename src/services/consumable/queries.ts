@@ -3,23 +3,27 @@ import type { Consumable } from "../../types/consumables.ts";
 import type { UserId } from "../../types/id.ts";
 
 export type ConsumableRow = {
-  tokens: string;
-  tokensSpend: string;
-  storageBytes: string;
-  storageSpend: string;
+  balance: string;
+  hold: string;
+  storage: string;
+  storageUsed: string;
 };
 
 export const consumableColumns = sql`
-  tokens,
-  tokens_spend as "tokensSpend",
-  storage_bytes as "storageBytes",
-  storage_spend as "storageSpend"
+  balance,
+  hold,
+  storage_bytes as "storage",
+  storage_used as "storageUsed"
 `;
 
 export function toConsumable(row: ConsumableRow): Consumable {
+  const balance = Number(row.balance);
+  const hold = Number(row.hold);
+  const storage = Number(row.storage);
+  const used = Number(row.storageUsed);
   return {
-    tokens: { tokens: Number(row.tokens), spend: Number(row.tokensSpend) },
-    storage: { bytes: Number(row.storageBytes), spend: Number(row.storageSpend) },
+    money: { balance, hold, available: balance - hold },
+    storage: { total: storage, used, available: storage - used },
   };
 }
 

@@ -1,16 +1,16 @@
-export type SpendConsumable = {
-  spend: number;
-};
-
-export type TokensConsumable = {
-  tokens: number;
+export type MoneyConsumable = {
+  balance: number;
+  hold: number;
+  available: number;
 };
 
 export type StorageConsumable = {
-  bytes: number;
+  total: number;
+  used: number;
+  available: number;
 };
 
 export type Consumable = {
-  tokens: TokensConsumable & SpendConsumable;
-  storage: StorageConsumable & SpendConsumable;
+  money: MoneyConsumable;
+  storage: StorageConsumable;
 };

@@ -1,4 +1,3 @@
-import { quoteTokens } from "../../analysis-price.ts";
 import { sql } from "../../integrations/db/index.ts";
 import { effectiveAnalysisLevel } from "../../levels.ts";
 import { page } from "../../pagination.ts";
@@ -15,14 +14,15 @@ import type {
   MontageTemplate,
 } from "../../types/montage.ts";
 import type { AnalysisLevel } from "../../types/project.ts";
-import { spendProjectTokens, spendUserTokens } from "../consumable/commands.ts";
+import { type ChargeView, createCharge, holdFunds } from "../charges/charges.ts";
+import { modelPrice } from "../pricing/catalog.ts";
+import { analysisQuote, montageQuote } from "../pricing/quote.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
-import type { MontagePrice } from "../settings/defaults.ts";
-import { analysisLevel, analysisPrice, montageLevel, montagePrice } from "../settings/settings.ts";
+import { aiModel, analysisLevel, billing, montageLevel } from "../settings/settings.ts";
 import { normalizeAdvanceSettings, validateAdvanceSettings } from "./advance.ts";
 import { validateOrder } from "./validate.ts";
 
-const columns = sql`
+const baseColumns = sql`
   id,
   project_id as "projectId",
   created_by as "createdBy",
@@ -31,6 +31,18 @@ const columns = sql`
   journal,
   created_at as "createdAt",
   error
+`;
+
+const columns = sql`
+  ${baseColumns},
+  (
+    select jsonb_build_object('quote', c.quote, 'actual', c.actual, 'status', c.status)
+    from charges c
+    join jobs j on j.id = c.job_id
+    where j.kind = 'montage' and j.ref = montages.id
+    order by c.created_at desc
+    limit 1
+  ) as charge
 `;
 
 export async function getMontage(id: MontageId): Promise<Montage | undefined> {
@@ -65,7 +77,7 @@ export type NewMontage = {
 
 export type MontagePreview = {
   problems: string[];
-  tokens: number;
+  quote: number;
 };
 
 type AnalysisTarget = {
@@ -76,20 +88,14 @@ type AnalysisTarget = {
 };
 
 export type CreateMontageResult =
-  | { montage: Montage }
+  | { montage: Montage; charge: ChargeView }
   | { denial: "invalid"; problems: string[] }
-  | { denial: "insufficient_tokens" };
+  | { denial: "insufficient" };
 
-class InsufficientTokensError extends Error {}
+class InsufficientFundsError extends Error {}
 
 const levelProblem = (level: MontageLevel): string | null =>
   level === "low" ? null : `montage level ${level} is not implemented yet; only low is available`;
-
-const montageCost = (price: MontagePrice, level: MontageLevel): number => {
-  const tokens = price[level];
-  if (tokens === undefined) throw new Error(`montage.price has no rate for ${level}`);
-  return tokens;
-};
 
 export async function createMontage(input: NewMontage): Promise<CreateMontageResult> {
   const analysisDefault = await analysisLevel();
@@ -106,8 +112,8 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
   const level = input.config.level ?? (await montageLevel());
   const levelIssue = levelProblem(level);
   if (levelIssue !== null) return { denial: "invalid", problems: [levelIssue] };
-  const price = await analysisPrice();
-  const montageRates = await montagePrice();
+  const pricing = await modelPrice(await aiModel());
+  const rates = await billing();
   try {
     return await sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext(${input.projectId}::text))`;
@@ -122,10 +128,10 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
         directingInput: null,
         editingParams: null,
       };
-      const [row] = await tx<Montage[]>`
+      const [row] = await tx<Omit<Montage, "charge">[]>`
       insert into montages (project_id, created_by, status, manifest)
       values (${input.projectId}, ${input.createdBy}, 'queued', ${sql.json(manifest as never)})
-      returning ${columns}
+      returning ${baseColumns}
     `;
       if (!row) throw new Error("montage insert returned no row");
 
@@ -151,29 +157,51 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
         }
       }
       const dependencies: number[] = [];
-      const fresh: AnalysisTarget[] = [];
+      const fresh: (AnalysisTarget & { jobId: number })[] = [];
       for (const target of targets.values()) {
         const live = await liveJobId("media_analysis", target.mediaId, tx, target.level);
         if (live !== undefined) {
           dependencies.push(live);
           continue;
         }
-        dependencies.push(await enqueue("media_analysis", target.mediaId, tx, null, target.level));
-        fresh.push(target);
+        const jobId = await enqueue("media_analysis", target.mediaId, tx, null, target.level);
+        dependencies.push(jobId);
+        fresh.push({ ...target, jobId });
       }
-      const tokens = quoteTokens(price, fresh) + montageCost(montageRates, level);
-      if (tokens > 0) {
-        const paid =
-          input.payFrom === "project"
-            ? await spendProjectTokens(tx, input.projectId, input.createdBy, tokens)
-            : await spendUserTokens(tx, input.createdBy, tokens);
-        if (!paid) throw new InsufficientTokensError();
-      }
-      await enqueue("montage", row.id, tx, dependencies.length > 0 ? dependencies : null);
-      return { montage: row };
+      const quote =
+        analysisQuote(fresh, pricing, rates.markup) +
+        montageQuote(order.items.length, pricing, rates.markup);
+      const held = await holdFunds(
+        tx,
+        {
+          payFrom: input.payFrom,
+          projectId: input.projectId,
+          userId: input.createdBy,
+        },
+        quote,
+      );
+      if (!held) throw new InsufficientFundsError();
+      const montageJob = await enqueue(
+        "montage",
+        row.id,
+        tx,
+        dependencies.length > 0 ? dependencies : null,
+      );
+      await createCharge(tx, {
+        jobId: montageJob,
+        jobs: [montageJob, ...fresh.map((target) => target.jobId)],
+        projectId: input.projectId,
+        userId: input.createdBy,
+        kind: "montage",
+        payFrom: input.payFrom,
+        quote,
+        markup: rates.markup,
+      });
+      const charge: ChargeView = { quote, actual: null, status: "quoted" };
+      return { montage: { ...row, charge }, charge };
     });
   } catch (error) {
-    if (error instanceof InsufficientTokensError) return { denial: "insufficient_tokens" };
+    if (error instanceof InsufficientFundsError) return { denial: "insufficient" };
     throw error;
   }
 }
@@ -185,7 +213,7 @@ export async function previewMontage(input: {
 }): Promise<MontagePreview> {
   const level = input.config.level ?? (await montageLevel());
   const levelIssue = levelProblem(level);
-  if (levelIssue !== null) return { problems: [levelIssue], tokens: 0 };
+  if (levelIssue !== null) return { problems: [levelIssue], quote: 0 };
   const analysisDefault = await analysisLevel();
   const order = await validateOrder(input.projectId, input.config, analysisDefault);
   const problems = [...order.problems];
@@ -195,7 +223,7 @@ export async function previewMontage(input: {
   }
   const advanceSettings = template?.settings.advanceSettings ?? null;
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
-  if (problems.length > 0) return { problems, tokens: 0 };
+  if (problems.length > 0) return { problems, quote: 0 };
   const targets = new Map<MediaId, AnalysisTarget>();
   for (const item of order.items) {
     if (!item.analyzed) {
@@ -223,22 +251,59 @@ export async function previewMontage(input: {
       fresh.push(target);
     }
   }
-  const price = await analysisPrice();
-  const montageRates = await montagePrice();
-  return { problems: [], tokens: quoteTokens(price, fresh) + montageCost(montageRates, level) };
+  const pricing = await modelPrice(await aiModel());
+  const rates = await billing();
+  return {
+    problems: [],
+    quote:
+      analysisQuote(fresh, pricing, rates.markup) +
+      montageQuote(order.items.length, pricing, rates.markup),
+  };
 }
 
 export async function retryMontage(id: MontageId): Promise<Montage | undefined> {
-  return sql.begin(async (tx) => {
-    const [row] = await tx<Montage[]>`
-      update montages set status = 'queued', error = null
-      where id = ${id} and status = 'failed'
-      returning ${columns}
-    `;
-    if (!row) return undefined;
-    await enqueue("montage", id, tx, null);
-    return row;
-  });
+  const pricing = await modelPrice(await aiModel());
+  const rates = await billing();
+  try {
+    return await sql.begin(async (tx) => {
+      const [row] = await tx<Omit<Montage, "charge">[]>`
+        update montages set status = 'queued', error = null
+        where id = ${id} and status = 'failed'
+        returning ${baseColumns}
+      `;
+      if (!row) return undefined;
+      const shots = row.manifest.preparationConfig?.includeItemIds.length ?? 0;
+      const [previous] = await tx<{ payFrom: "project" | "user"; userId: UserId }[]>`
+        select c.pay_from as "payFrom", c.user_id as "userId"
+        from charges c
+        join jobs j on j.id = c.job_id
+        where j.kind = 'montage' and j.ref = ${id}
+        order by c.created_at desc
+        limit 1
+      `;
+      const payFrom = previous?.payFrom ?? "user";
+      const userId = previous?.userId ?? row.createdBy;
+      const quote = montageQuote(shots, pricing, rates.markup);
+      const held = await holdFunds(tx, { payFrom, projectId: row.projectId, userId }, quote);
+      if (!held) throw new InsufficientFundsError();
+      const jobId = await enqueue("montage", id, tx, null);
+      await createCharge(tx, {
+        jobId,
+        jobs: [jobId],
+        projectId: row.projectId,
+        userId,
+        kind: "montage",
+        payFrom,
+        quote,
+        markup: rates.markup,
+      });
+      const charge: ChargeView = { quote, actual: null, status: "quoted" };
+      return { ...row, charge };
+    });
+  } catch (error) {
+    if (error instanceof InsufficientFundsError) return undefined;
+    throw error;
+  }
 }
 
 export async function setMontageStatus(

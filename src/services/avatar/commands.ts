@@ -2,7 +2,7 @@ import { config } from "../../config.ts";
 import { sql } from "../../integrations/db/index.ts";
 import { deleteObjects, downloadUrl } from "../../integrations/storage/s3.ts";
 import type { MediaId, UserId } from "../../types/id.ts";
-import { adjustUserStorageSpend } from "../consumable/commands.ts";
+import { adjustUserStorage } from "../consumable/commands.ts";
 import { deleteMediaRows } from "../media/commands.ts";
 import { avatarUrls } from "./queries.ts";
 
@@ -45,7 +45,7 @@ export async function setAvatar(
           limit 1
         `;
         if (origin && previous[0]) {
-          await adjustUserStorageSpend(tx, userId, -Number(previous[0].bytes));
+          await adjustUserStorage(tx, userId, -Number(previous[0].bytes));
         }
         await deleteMediaRows([previousId], tx);
       }
@@ -77,7 +77,7 @@ export async function removeAvatar(userId: UserId): Promise<boolean> {
         where media_id = ${mediaId} and project_id is null
         limit 1
       `;
-      if (origin) await adjustUserStorageSpend(tx, userId, -Number(media.bytes));
+      if (origin) await adjustUserStorage(tx, userId, -Number(media.bytes));
     }
     await deleteMediaRows([mediaId], tx);
   });

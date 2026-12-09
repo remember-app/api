@@ -1,19 +1,20 @@
-import { quoteTokens } from "../../analysis-price.ts";
 import { type Db, sql } from "../../integrations/db/index.ts";
 import { analysisSatisfies, effectiveAnalysisLevel } from "../../levels.ts";
 import type { MediaId, ProjectId, ProjectItemId, UserId } from "../../types/id.ts";
 import type { MediaKind } from "../../types/mediaItem.ts";
 import type { AnalysisLevel } from "../../types/project.ts";
-import { spendUserTokens } from "../consumable/commands.ts";
+import { createCharge, holdFunds } from "../charges/charges.ts";
+import { modelPrice } from "../pricing/catalog.ts";
+import { analysisQuote } from "../pricing/quote.ts";
 import { accessOf, isAdmin } from "../project/access.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
-import { analysisLevel, analysisPrice } from "../settings/settings.ts";
+import { aiModel, analysisLevel, billing } from "../settings/settings.ts";
 
-class InsufficientTokensError extends Error {}
+class InsufficientFundsError extends Error {}
 
 export type AnalyzeResult =
-  | { queued: number; tokens: number }
-  | { denial: "not_found" | "forbidden" | "insufficient_tokens" };
+  | { queued: number; quote: number }
+  | { denial: "not_found" | "forbidden" | "insufficient" };
 
 export type AnalysisJobStatus = "queued" | "running" | "done" | "failed";
 
@@ -48,7 +49,7 @@ async function freshMedia(
     select pi.original_id as "mediaId", pi.kind, pi.analysis,
            nullif(m.meta->>'duration', '')::float8 as "duration"
     from project_items pi
-    join media_items m on m.id = pi.media_id
+    join media_items m on m.id = pi.original_id
     where pi.project_id = ${projectId}
       and pi.id = any(${itemIds}::uuid[])
   `;
@@ -90,9 +91,13 @@ export async function previewAnalysis(
 ): Promise<AnalyzeResult> {
   const allowed = await accessTo(projectId, userId);
   if (allowed !== "ok") return { denial: allowed };
-  const price = await analysisPrice();
+  const pricing = await modelPrice(await aiModel());
+  const rates = await billing();
   const fresh = await freshMedia(projectId, itemIds, sql, force, await analysisLevel());
-  return { queued: fresh.length, tokens: quoteTokens(price, fresh) };
+  return {
+    queued: fresh.length,
+    quote: analysisQuote(fresh, pricing, rates.markup),
+  };
 }
 
 export async function analyzeItems(
@@ -104,10 +109,11 @@ export async function analyzeItems(
   const allowed = await accessTo(projectId, userId);
   if (allowed !== "ok") return { denial: allowed };
 
-  const price = await analysisPrice();
+  const pricing = await modelPrice(await aiModel());
+  const rates = await billing();
   const level = await analysisLevel();
   try {
-    return await sql.begin(async (tx): Promise<{ queued: number; tokens: number }> => {
+    return await sql.begin(async (tx): Promise<{ queued: number; quote: number }> => {
       await tx`select pg_advisory_xact_lock(hashtext(${projectId}::text))`;
       const fresh = await freshMedia(projectId, itemIds, tx, force, level);
       if (force) {
@@ -119,15 +125,28 @@ export async function analyzeItems(
           `;
         }
       }
+      let quote = 0;
       for (const candidate of fresh) {
-        await enqueue("media_analysis", candidate.mediaId, tx, null, candidate.level);
+        const jobId = await enqueue("media_analysis", candidate.mediaId, tx, null, candidate.level);
+        const one = analysisQuote([candidate], pricing, rates.markup);
+        const held = await holdFunds(tx, { payFrom: "user", projectId, userId }, one);
+        if (!held) throw new InsufficientFundsError();
+        await createCharge(tx, {
+          jobId,
+          jobs: [jobId],
+          projectId,
+          userId,
+          kind: "analysis",
+          payFrom: "user",
+          quote: one,
+          markup: rates.markup,
+        });
+        quote += one;
       }
-      const tokens = quoteTokens(price, fresh);
-      if (!(await spendUserTokens(tx, userId, tokens))) throw new InsufficientTokensError();
-      return { queued: fresh.length, tokens };
+      return { queued: fresh.length, quote };
     });
   } catch (error) {
-    if (error instanceof InsufficientTokensError) return { denial: "insufficient_tokens" };
+    if (error instanceof InsufficientFundsError) return { denial: "insufficient" };
     throw error;
   }
 }

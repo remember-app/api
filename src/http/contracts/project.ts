@@ -39,7 +39,10 @@ export type MemberResponse = {
   username: string | null;
   name: string | null;
   role: Role;
-  consumables: ConsumableResponse;
+  contributions: {
+    money: number;
+    storage: number;
+  };
   contribution: ContributionStatus;
   joinedAt: string;
   invitedBy: string | null;
@@ -53,7 +56,7 @@ export type CreateProjectRequest = {
   description?: string;
   eventStart: string;
   eventEnd?: string | null;
-  storageBytes?: number;
+  storage?: number;
 };
 
 export type UpdateProjectRequest = {
@@ -81,13 +84,16 @@ export type ContributionResponse = {
 };
 
 export type DonateConsumablesRequest = {
-  tokens?: number;
-  storageBytes?: number;
+  money?: number;
+  storage?: number;
 };
 
 export type DonateConsumablesResponse = {
   project: ConsumableResponse;
-  member: ConsumableResponse;
+  contribution: {
+    money: number;
+    storage: number;
+  };
 };
 
 export type ProjectInviteRequest = {

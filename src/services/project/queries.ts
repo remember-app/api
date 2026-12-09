@@ -5,27 +5,14 @@ import type { Page } from "../../types/api.ts";
 import type { Consumable } from "../../types/consumables.ts";
 import type { ProjectId, SongId, UserId } from "../../types/id.ts";
 import type { ProjectContributionStatus, ProjectMemberRole } from "../../types/project.ts";
-
-type ConsumableRow = {
-  tokens: string;
-  tokensSpend: string;
-  storageBytes: string;
-  storageSpend: string;
-};
+import { type ConsumableRow, toConsumable } from "../consumable/queries.ts";
 
 const consumableColumns = sql`
-  p.tokens,
-  p.tokens_spend as "tokensSpend",
-  p.storage_bytes as "storageBytes",
-  p.storage_spend as "storageSpend"
+  p.balance,
+  p.hold,
+  p.storage_bytes as "storage",
+  p.storage_used as "storageUsed"
 `;
-
-function toConsumable(row: ConsumableRow): Consumable {
-  return {
-    tokens: { tokens: Number(row.tokens), spend: Number(row.tokensSpend) },
-    storage: { bytes: Number(row.storageBytes), spend: Number(row.storageSpend) },
-  };
-}
 
 const COVER_SLOT_MS = 5 * 60 * 60 * 1000;
 
@@ -151,11 +138,10 @@ export async function homeCards(
   const ttl = config.media.downloadTtlSeconds();
   const items = await Promise.all(
     rows.slice(0, limit).map(async (row) => {
-      const { previewKeys, memberFaces, tokens, tokensSpend, storageBytes, storageSpend, ...card } =
-        row;
+      const { previewKeys, memberFaces, balance, hold, storage, storageUsed, ...card } = row;
       return {
         ...card,
-        consumables: toConsumable({ tokens, tokensSpend, storageBytes, storageSpend }),
+        consumables: toConsumable({ balance, hold, storage, storageUsed }),
         previewUrls: await Promise.all(
           coverKeys(previewKeys, row.id).map((key) => downloadUrl(key, ttl)),
         ),
@@ -213,10 +199,10 @@ export async function projectView(
     where p.id = ${projectId}
   `;
   if (!row) return undefined;
-  const { tokens, tokensSpend, storageBytes, storageSpend, ...view } = row;
+  const { balance, hold, storage, storageUsed, ...view } = row;
   return {
     ...view,
-    consumables: toConsumable({ tokens, tokensSpend, storageBytes, storageSpend }),
+    consumables: toConsumable({ balance, hold, storage, storageUsed }),
   };
 }
 

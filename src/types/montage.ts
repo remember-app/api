@@ -6,6 +6,12 @@ export type MontageStatus = "queued" | "processing" | "done" | "failed";
 
 export type MontageLevel = "low" | "medium" | "high";
 
+export type MontageCharge = {
+  quote: number;
+  actual: number | null;
+  status: "quoted" | "charged" | "cancelled";
+};
+
 export type Montage = {
   id: MontageId;
   projectId: ProjectId;
@@ -13,6 +19,7 @@ export type Montage = {
   status: MontageStatus;
   manifest: MontageManifest;
   journal: MontageJournal;
+  charge: MontageCharge | null;
   createdAt: Date;
   error: string | null;
 };

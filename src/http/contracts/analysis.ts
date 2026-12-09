@@ -6,7 +6,7 @@ export type AnalyzeItemsRequest = {
 
 export type AnalyzeItemsResponse = {
   queued: number;
-  tokens: number;
+  quote: number;
 };
 
 export type AnalysisJobStatus = "queued" | "running" | "done" | "failed";

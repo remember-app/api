@@ -1,7 +1,7 @@
 import { type Db, sql } from "../../integrations/db/index.ts";
 import type { MediaId, ProjectId, SongId, UserId } from "../../types/id.ts";
 import type { Song } from "../../types/song.ts";
-import { adjustStorageSpend, adjustUserStorageSpend } from "../consumable/commands.ts";
+import { adjustProjectStorage, adjustUserStorage } from "../consumable/commands.ts";
 import { deleteMediaRows } from "../media/commands.ts";
 import { getMedia } from "../media/queries.ts";
 import { accessOf, isAdmin } from "../project/access.ts";
@@ -194,9 +194,9 @@ export async function deleteOwnSong(
         limit 1
       `;
       if (origin?.projectId) {
-        await adjustStorageSpend(tx, origin.projectId, song.uploadedBy!, -media.bytes);
+        await adjustProjectStorage(tx, origin.projectId, -media.bytes);
       } else if (origin) {
-        await adjustUserStorageSpend(tx, song.uploadedBy!, -media.bytes);
+        await adjustUserStorage(tx, song.uploadedBy!, -media.bytes);
       }
     }
     return deleteMediaRows(

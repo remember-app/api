@@ -2,6 +2,7 @@ import { sql } from "../../integrations/db/index.ts";
 import type { MediaId, MontageId, ProjectId, UploadId, UserId } from "../../types/id.ts";
 import { deleteMediaRows } from "../media/commands.ts";
 import { accessOf, isAdmin } from "./access.ts";
+import { refundProject } from "./release.ts";
 
 type ProjectCore = {
   id: ProjectId;
@@ -33,7 +34,7 @@ export type NewProject = {
   eventStart: Date;
   eventEnd: Date | null;
   creatorId: UserId;
-  storageBytes?: number;
+  storage?: number;
 };
 
 export type CreateProjectResult =
@@ -41,18 +42,18 @@ export type CreateProjectResult =
   | { denial: "invalid" | "insufficient_storage" };
 
 export async function createProject(input: NewProject): Promise<CreateProjectResult> {
-  const storageBytes = input.storageBytes ?? 0;
-  if (!Number.isSafeInteger(storageBytes) || storageBytes < 0) {
+  const storage = input.storage ?? 0;
+  if (!Number.isSafeInteger(storage) || storage < 0) {
     return { denial: "invalid" };
   }
   return sql.begin(async (tx) => {
-    if (storageBytes > 0) {
+    if (storage > 0) {
       const [user] = await tx<{ available: string }[]>`
-        select storage_bytes - storage_spend as available
+        select storage_bytes - storage_used as available
         from users where id = ${input.creatorId}
         for update
       `;
-      if (!user || Number(user.available) < storageBytes) {
+      if (!user || Number(user.available) < storage) {
         return { denial: "insufficient_storage" } as const;
       }
     }
@@ -63,15 +64,24 @@ export async function createProject(input: NewProject): Promise<CreateProjectRes
         ${input.description ?? ""},
         ${input.eventStart},
         ${input.eventEnd},
-        ${storageBytes}
+        ${storage}
       )
       returning id
     `;
     if (!created) throw new Error("project insert returned no row");
     await tx`
-      insert into project_members (project_id, user_id, role, storage_bytes)
-      values (${created.id}, ${input.creatorId}, 'admin', ${storageBytes})
+      insert into project_members (project_id, user_id, role)
+      values (${created.id}, ${input.creatorId}, 'admin')
     `;
+    if (storage > 0) {
+      await tx`
+        insert into memory_contributions (project_id, user_id, money, storage)
+        values (${created.id}, ${input.creatorId}, 0, ${storage})
+        on conflict (project_id, user_id) do update
+        set storage = memory_contributions.storage + excluded.storage,
+            updated_at = now()
+      `;
+    }
     const [creator] = await tx<{ language: "en" | "ru" }[]>`
       select language from users where id = ${input.creatorId}
     `;
@@ -84,10 +94,10 @@ export async function createProject(input: NewProject): Promise<CreateProjectRes
         '#FFB547'
       )
     `;
-    if (storageBytes > 0) {
+    if (storage > 0) {
       await tx`
         update users
-        set storage_spend = users.storage_spend + ${storageBytes}
+        set storage_used = users.storage_used + ${storage}
         where id = ${input.creatorId}
       `;
     }
@@ -171,6 +181,7 @@ export async function deleteProject(
     const uploadIds = await tx<{ id: UploadId }[]>`
       select id from uploads where project_id = ${id}
     `;
+    await refundProject(tx, id);
     const gone = await tx<{ id: ProjectId }[]>`
       delete from projects where id = ${id} returning id
     `;

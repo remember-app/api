@@ -1,4 +1,3 @@
-import type { Consumable } from "./consumables.ts";
 import type { LabelId, MediaId, ProjectId, ProjectItemId, UserId } from "./id.ts";
 import type { MediaKind } from "./mediaItem.ts";
 
@@ -7,7 +6,10 @@ export type ProjectMember = {
   username: string | null;
   name: string | null;
   role: ProjectMemberRole;
-  consumables: Consumable; // donated and spent(used)
+  contributions: {
+    money: number;
+    storage: number;
+  };
   contribution: ProjectContributionStatus;
   joinedAt: Date;
   invitedBy: UserId | null;

@@ -1,25 +1,21 @@
 import type { MontageLevel } from "../../types/montage.ts";
 import type { AnalysisLevel } from "../../types/project.ts";
 
-export type Reward = { tokens: number; storageBytes: number };
+export type Reward = { money: number; storage: number };
 
 export type InviteRewards = { sender: Reward; invitee: Reward };
 
-export type AnalysisPriceRate =
-  | { unit: "file"; tokens: number }
-  | { unit: "second"; tokens: number };
+export type Billing = { markup: number };
 
-export type AnalysisPrice = {
-  photo: Partial<Record<AnalysisLevel, AnalysisPriceRate>>;
-  audio: Partial<Record<AnalysisLevel, AnalysisPriceRate>>;
-  video: Partial<Record<AnalysisLevel, AnalysisPriceRate>>;
-};
-
-export type MontagePrice = Partial<Record<MontageLevel, number>>;
+export type StoragePrice = { perMb: number };
 
 export const INVITE_REWARDS_KEY = "invites.rewards";
 
-export const ANALYSIS_PRICE_KEY = "analysis.price";
+export const BILLING_KEY = "billing";
+
+export const STORAGE_PRICE_KEY = "storage.price";
+
+export const AI_MODEL_KEY = "ai.model";
 
 export const ANALYSIS_GRADING_IMPORTANCE_KEY = "analysis.grading.importance";
 
@@ -31,23 +27,20 @@ export const ANALYSIS_LEVEL_KEY = "analysis.level";
 
 export const MONTAGE_LEVEL_KEY = "montage.level";
 
-export const MONTAGE_PRICE_KEY = "montage.price";
-
 export const DEFAULT_ANALYSIS_LEVEL: AnalysisLevel = "medium";
 
 export const DEFAULT_MONTAGE_LEVEL: MontageLevel = "low";
 
-// One token is one cent: prices mirror the measured provider cost plus about a fifth.
-export const DEFAULT_MONTAGE_PRICE: MontagePrice = { low: 10 };
-
-export const DEFAULT_ANALYSIS_PRICE: AnalysisPrice = {
-  photo: { high: { unit: "file", tokens: 0.25 } },
-  audio: { high: { unit: "second", tokens: 0.006 } },
-  video: {
-    low: { unit: "second", tokens: 0.02 },
-    medium: { unit: "second", tokens: 0.03 },
-  },
+export const DEFAULT_INVITE_REWARDS: InviteRewards = {
+  sender: { money: 500_000_000, storage: 0 },
+  invitee: { money: 3_000_000_000, storage: 1_073_741_824 },
 };
+
+export const DEFAULT_BILLING: Billing = { markup: 0 };
+
+export const DEFAULT_STORAGE_PRICE: StoragePrice = { perMb: 1_000_000 };
+
+export const DEFAULT_AI_MODEL = "qwen/qwen3.8-omni-flash";
 
 export const DEFAULT_ANALYSIS_GRADING_IMPORTANCE = `Score importance from 0.00 to 10.00 with two decimal places. Importance is how much this file matters for the movie of this memory — not how good it looks.
 

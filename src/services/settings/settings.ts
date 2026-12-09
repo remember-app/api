@@ -2,19 +2,22 @@ import { sql } from "../../integrations/db/index.ts";
 import type { MontageLevel } from "../../types/montage.ts";
 import type { AnalysisLevel } from "../../types/project.ts";
 import {
+  AI_MODEL_KEY,
   ANALYSIS_LEVEL_KEY,
-  ANALYSIS_PRICE_KEY,
-  type AnalysisPrice,
-  type AnalysisPriceRate,
+  BILLING_KEY,
+  type Billing,
+  DEFAULT_AI_MODEL,
   DEFAULT_ANALYSIS_LEVEL,
+  DEFAULT_BILLING,
+  DEFAULT_INVITE_REWARDS,
   DEFAULT_MONTAGE_LEVEL,
-  DEFAULT_MONTAGE_PRICE,
+  DEFAULT_STORAGE_PRICE,
   INVITE_REWARDS_KEY,
   type InviteRewards,
   MONTAGE_LEVEL_KEY,
-  MONTAGE_PRICE_KEY,
-  type MontagePrice,
   type Reward,
+  STORAGE_PRICE_KEY,
+  type StoragePrice,
 } from "./defaults.ts";
 
 const LEVELS = ["low", "medium", "high"] as const;
@@ -42,6 +45,14 @@ const level = <T extends string>(value: unknown, key: string, fallback: T): T =>
   return value as T;
 };
 
+const amount = (value: unknown, key: string, what: string): number => {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 0) {
+    throw new Error(`setting "${key}" has an invalid ${what}`);
+  }
+  return number;
+};
+
 export async function analysisLevel(): Promise<AnalysisLevel> {
   return level(
     await optionalSetting(ANALYSIS_LEVEL_KEY),
@@ -54,44 +65,20 @@ export async function montageLevel(): Promise<MontageLevel> {
   return level(await optionalSetting(MONTAGE_LEVEL_KEY), MONTAGE_LEVEL_KEY, DEFAULT_MONTAGE_LEVEL);
 }
 
-export async function montagePrice(): Promise<MontagePrice> {
-  const value = await optionalSetting(MONTAGE_PRICE_KEY);
-  if (value === undefined || value === null) return DEFAULT_MONTAGE_PRICE;
-  if (typeof value !== "object") {
-    throw new Error(`setting "${MONTAGE_PRICE_KEY}" is not an object`);
-  }
-  const row = value as Record<string, unknown>;
-  const price: MontagePrice = {};
-  for (const level of LEVELS) {
-    const rate = row[level];
-    if (rate === undefined) continue;
-    const tokens = Number(rate);
-    if (!Number.isSafeInteger(tokens) || tokens < 0) {
-      throw new Error(`setting "${MONTAGE_PRICE_KEY}.${level}" has an invalid token price`);
-    }
-    price[level] = tokens;
-  }
-  return price;
-}
-
 const reward = (value: unknown, key: string, side: string): Reward => {
   if (typeof value !== "object" || value === null) {
     throw new Error(`setting "${key}" has no ${side} reward`);
   }
   const row = value as Record<string, unknown>;
-  const tokens = Number(row.tokens);
-  const storageBytes = Number(row.storageBytes);
-  if (!Number.isSafeInteger(tokens) || tokens < 0) {
-    throw new Error(`setting "${key}" has an invalid ${side} token reward`);
-  }
-  if (!Number.isSafeInteger(storageBytes) || storageBytes < 0) {
-    throw new Error(`setting "${key}" has an invalid ${side} storage reward`);
-  }
-  return { tokens, storageBytes };
+  return {
+    money: amount(row.money, key, `${side} money`),
+    storage: amount(row.storage, key, `${side} storage`),
+  };
 };
 
 export async function inviteRewards(): Promise<InviteRewards> {
-  const value = await setting(INVITE_REWARDS_KEY);
+  const value = await optionalSetting(INVITE_REWARDS_KEY);
+  if (value === undefined || value === null) return DEFAULT_INVITE_REWARDS;
   if (typeof value !== "object" || value === null) {
     throw new Error(`setting "${INVITE_REWARDS_KEY}" is not an object`);
   }
@@ -102,48 +89,33 @@ export async function inviteRewards(): Promise<InviteRewards> {
   };
 }
 
-const PRICE_UNITS = ["file", "second"] as const;
-
-const priceRate = (value: unknown, key: string): AnalysisPriceRate => {
+export async function billing(): Promise<Billing> {
+  const value = await optionalSetting(BILLING_KEY);
+  if (value === undefined || value === null) return DEFAULT_BILLING;
   if (typeof value !== "object" || value === null) {
-    throw new Error(`setting "${key}" is not an object`);
+    throw new Error(`setting "${BILLING_KEY}" is not an object`);
   }
   const row = value as Record<string, unknown>;
-  const unit = row.unit;
-  if (typeof unit !== "string" || !(PRICE_UNITS as readonly string[]).includes(unit)) {
-    throw new Error(`setting "${key}" has an invalid unit`);
-  }
-  const tokens = Number(row.tokens);
-  if (!Number.isFinite(tokens) || tokens < 0) {
-    throw new Error(`setting "${key}" has an invalid token price`);
-  }
-  return { unit: unit as AnalysisPriceRate["unit"], tokens };
-};
-
-const priceKind = (
-  value: unknown,
-  key: string,
-): Partial<Record<AnalysisLevel, AnalysisPriceRate>> => {
-  if (typeof value !== "object" || value === null) {
-    throw new Error(`setting "${key}" is not an object`);
-  }
-  const row = value as Record<string, unknown>;
-  const rates: Partial<Record<AnalysisLevel, AnalysisPriceRate>> = {};
-  for (const level of LEVELS) {
-    if (row[level] !== undefined) rates[level] = priceRate(row[level], `${key}.${level}`);
-  }
-  return rates;
-};
-
-export async function analysisPrice(): Promise<AnalysisPrice> {
-  const value = await setting(ANALYSIS_PRICE_KEY);
-  if (typeof value !== "object" || value === null) {
-    throw new Error(`setting "${ANALYSIS_PRICE_KEY}" is not an object`);
-  }
-  const row = value as Record<string, unknown>;
-  return {
-    photo: priceKind(row.photo, `${ANALYSIS_PRICE_KEY}.photo`),
-    audio: priceKind(row.audio, `${ANALYSIS_PRICE_KEY}.audio`),
-    video: priceKind(row.video, `${ANALYSIS_PRICE_KEY}.video`),
-  };
+  return { markup: amount(row.markup, BILLING_KEY, "markup") };
 }
+
+export async function storagePrice(): Promise<StoragePrice> {
+  const value = await optionalSetting(STORAGE_PRICE_KEY);
+  if (value === undefined || value === null) return DEFAULT_STORAGE_PRICE;
+  if (typeof value !== "object" || value === null) {
+    throw new Error(`setting "${STORAGE_PRICE_KEY}" is not an object`);
+  }
+  const row = value as Record<string, unknown>;
+  return { perMb: amount(row.perMb, STORAGE_PRICE_KEY, "price") };
+}
+
+export async function aiModel(): Promise<string> {
+  const value = await optionalSetting(AI_MODEL_KEY);
+  if (value === undefined || value === null) return DEFAULT_AI_MODEL;
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(`setting "${AI_MODEL_KEY}" is not a model name`);
+  }
+  return value.trim();
+}
+
+export { setting };

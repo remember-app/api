@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { config } from "../../config.ts";
+import { sql } from "../../integrations/db/index.ts";
 import { sendPush } from "../../integrations/push/index.ts";
 import { abortUploads, deleteObjects } from "../../integrations/storage/s3.ts";
 import { pageOf, pageQuerySchema } from "../../pagination.ts";
@@ -11,7 +12,7 @@ import {
   createProjectInvite,
   rotateProjectInvite,
 } from "../../services/invite/commands.ts";
-import { accessOf } from "../../services/project/access.ts";
+import { accessOf, isAdmin } from "../../services/project/access.ts";
 import { createProject, deleteProject, updateProject } from "../../services/project/commands.ts";
 import {
   addMember,
@@ -21,6 +22,7 @@ import {
 } from "../../services/project/member/commands.ts";
 import { listMembers } from "../../services/project/member/queries.ts";
 import { homeCards, projectTitle, projectView } from "../../services/project/queries.ts";
+import { releaseProject } from "../../services/project/release.ts";
 import { removeTokens } from "../../services/push/commands.ts";
 import { inviteMessage } from "../../services/push/messages.ts";
 import { tokensOfUser } from "../../services/push/queries.ts";
@@ -40,7 +42,7 @@ const projectBody = {
     description: { type: "string", maxLength: 2000 },
     eventStart: { type: "string", format: "date-time" },
     eventEnd: { type: ["string", "null"], format: "date-time" },
-    storageBytes: { type: "integer", minimum: 0 },
+    storage: { type: "integer", minimum: 0 },
   },
 } as const;
 
@@ -87,8 +89,17 @@ const consumablesBody = {
   type: "object",
   additionalProperties: false,
   properties: {
-    tokens: { type: "integer", minimum: 0 },
-    storageBytes: { type: "integer", minimum: 0 },
+    money: { type: "integer", minimum: 0 },
+    storage: { type: "integer", minimum: 0 },
+  },
+} as const;
+
+const releaseBody = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    money: { type: "boolean" },
+    storage: { type: "boolean" },
   },
 } as const;
 
@@ -142,7 +153,7 @@ export function projectRoutes(app: FastifyInstance) {
       description?: string;
       eventStart: string;
       eventEnd?: string | null;
-      storageBytes?: number;
+      storage?: number;
     };
   }>(
     "/projects",
@@ -154,7 +165,7 @@ export function projectRoutes(app: FastifyInstance) {
         eventStart: new Date(request.body.eventStart),
         eventEnd: request.body.eventEnd ? new Date(request.body.eventEnd) : null,
         creatorId: request.authenticated!.user.id,
-        storageBytes: request.body.storageBytes,
+        storage: request.body.storage,
       });
       if ("denial" in created) {
         return created.denial === "invalid"
@@ -347,7 +358,7 @@ export function projectRoutes(app: FastifyInstance) {
 
   app.post<{
     Params: ProjectParams;
-    Body: { tokens?: number; storageBytes?: number };
+    Body: { money?: number; storage?: number };
   }>(
     "/projects/:projectId/consumables",
     { schema: { body: consumablesBody }, preHandler: app.authenticate },
@@ -362,7 +373,31 @@ export function projectRoutes(app: FastifyInstance) {
         if (result.denial === "insufficient") return fail(reply, 409, "conflict");
         return fail(reply, 404, "not_found");
       }
-      return { project: result.project, member: result.member };
+      return { project: result.project, contribution: result.contribution };
+    },
+  );
+
+  app.post<{
+    Params: ProjectParams;
+    Body: { money?: boolean; storage?: boolean };
+  }>(
+    "/projects/:projectId/release",
+    { schema: { body: releaseBody }, preHandler: app.authenticate },
+    async (request, reply) => {
+      const access = await accessOf(
+        request.params.projectId as ProjectId,
+        request.authenticated!.user.id,
+      );
+      if (!access) return fail(reply, 404, "not_found");
+      if (!isAdmin(access)) return fail(reply, 403, "forbidden");
+      return sql.begin((tx) =>
+        releaseProject(
+          tx,
+          request.params.projectId as ProjectId,
+          request.authenticated!.user.id,
+          request.body,
+        ),
+      );
     },
   );
 
