@@ -155,7 +155,7 @@ const ADVANCE: Record<string, MontageAdvanceSetting> = {
   }),
   // Teaser
   "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb04": advance({
-    frame: { background: "blur", color: null, blurPx: 20, fit: "cover" },
+    frame: { background: "blur", color: null, blurPx: 20, fit: "contain" },
     photos: { motion: "auto", zoomPct: 15, panPct: 20 },
     cuts: {
       transitions: ["cut", "flash"],
@@ -194,7 +194,7 @@ const ADVANCE: Record<string, MontageAdvanceSetting> = {
   }),
   // Highlights
   "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb05": advance({
-    frame: { background: "blur", color: null, blurPx: 20, fit: "cover" },
+    frame: { background: "blur", color: null, blurPx: 20, fit: "contain" },
     photos: { motion: "auto", zoomPct: 12, panPct: 15 },
     cuts: {
       transitions: ["cut", "flash"],
@@ -233,7 +233,7 @@ const ADVANCE: Record<string, MontageAdvanceSetting> = {
   }),
   // Bloopers
   "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb06": advance({
-    frame: { background: "blur", color: null, blurPx: 20, fit: "cover" },
+    frame: { background: "blur", color: null, blurPx: 20, fit: "contain" },
     photos: { motion: "auto", zoomPct: 12, panPct: 15 },
     cuts: {
       transitions: ["cut", "flash"],

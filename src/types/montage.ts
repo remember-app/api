@@ -86,7 +86,9 @@ export type MontageAdvanceSetting = {
     background: "black" | "blur" | "color" | null; // what fills the empty frame
     color: string | null; // hex color for color fill
     blurPx: number | null; // blur radius for blur fill
-    fit: "contain" | "cover" | null; // fit inside or fill by cropping
+    // "cover" (fill and crop) is disabled for now.
+    // fit: "contain" | "cover" | null; // fit inside or fill by cropping
+    fit: "contain" | null;
   } | null;
   photos: {
     motion: "none" | "zoom_in" | "zoom_out" | "auto" | null; // default; director wins

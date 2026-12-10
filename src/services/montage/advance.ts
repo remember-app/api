@@ -44,7 +44,9 @@ const SHAPE: Shape = {
     background: oneOf(["black", "blur", "color"]),
     color,
     blurPx: range(0, 100),
-    fit: oneOf(["contain", "cover"]),
+    // "cover" (fill and crop) is disabled for now.
+    // fit: oneOf(["contain", "cover"]),
+    fit: oneOf(["contain"]),
   },
   photos: {
     motion: oneOf(["none", "zoom_in", "zoom_out", "auto"]),
