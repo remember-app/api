@@ -62,7 +62,7 @@ export async function seedMusic(): Promise<void> {
           uploaded_by = excluded.uploaded_by,
           cover_id = excluded.cover_id,
           preview_cover_id = excluded.preview_cover_id,
-          analysis = excluded.analysis
+          analysis = coalesce(excluded.analysis, songs.analysis)
     `;
     console.log(`essentials: track ${track.name}`);
   }

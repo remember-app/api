@@ -64,6 +64,9 @@ export const PREFERENCE_IDS = {
   frameBlurNo: "cccccccc-cccc-4ccc-8ccc-cccccccccc22",
   repeatsYes: "cccccccc-cccc-4ccc-8ccc-cccccccccc23",
   repeatsNo: "cccccccc-cccc-4ccc-8ccc-cccccccccc24",
+  balancePhotos: "cccccccc-cccc-4ccc-8ccc-cccccccccc25",
+  balanceEven: "cccccccc-cccc-4ccc-8ccc-cccccccccc26",
+  balanceVideo: "cccccccc-cccc-4ccc-8ccc-cccccccccc27",
 } as const;
 
 const GROUPS: Group[] = [
@@ -161,6 +164,17 @@ const GROUPS: Group[] = [
     about: groupAbout("Дубли", "Repeats", "Допустимы дубли?", "Are repeated shots allowed?"),
     multiple: false,
     position: 10,
+  },
+  {
+    id: "balance",
+    about: groupAbout(
+      "Фото и видео",
+      "Photos and video",
+      "Чего должно быть больше — фотографий или видео?",
+      "What should there be more of: photos or video?",
+    ),
+    multiple: false,
+    position: 11,
   },
 ];
 
@@ -380,6 +394,34 @@ const PREFERENCES: Preference[] = [
     path: null,
     value: null,
     position: 2,
+  },
+  {
+    id: PREFERENCE_IDS.balancePhotos,
+    groupId: "balance",
+    about: about("Больше фото", "More photos"),
+    prompt: "Больше фотографий: строй ролик на снимках, видео — короткими вставками.",
+    path: null,
+    value: null,
+    position: 1,
+  },
+  {
+    id: PREFERENCE_IDS.balanceEven,
+    groupId: "balance",
+    about: about("Поровну", "Even mix"),
+    prompt: "Фотографий и видео примерно поровну; чередуй их, чтобы ролик не выглядел слайд-шоу.",
+    path: null,
+    value: null,
+    position: 2,
+  },
+  {
+    id: PREFERENCE_IDS.balanceVideo,
+    groupId: "balance",
+    about: about("Больше видео", "More video"),
+    prompt:
+      "Больше видео: где есть живой момент, дай ему идти дольше; фотографии — для пауз и деталей.",
+    path: null,
+    value: null,
+    position: 3,
   },
 ];
 
