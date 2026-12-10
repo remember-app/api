@@ -94,13 +94,18 @@ export type MontageAdvanceSetting = {
     panPct: number | null; // horizontal pan over a still shot, percent
   } | null;
   cuts: {
-    minDurationMs: number | null; // shortest shot
-    maxDurationMs: number | null; // longest shot
     transitions: ("cut" | "dissolve" | "dip_black" | "flash")[] | null; // allowed transition kinds
     dissolveMs: number | null; // crossfade length
     maxTransitionMs: number | null; // longest overlap
-    onePerDuplicateGroup: boolean | null; // at most one shot per duplicate group
-    maxUsesPerItem: number | null; // how often one item may appear
+    photos: {
+      minDurationMs: number | null; // shortest still
+      maxDurationMs: number | null; // longest still
+    } | null;
+    videos: {
+      minDurationMs: number | null; // shortest piece
+      maxDurationMs: number | null; // longest piece
+    } | null;
+    onePerDuplicateGroup: boolean | null; // at most one item per duplicate group
   } | null;
   speech: {
     protectPhrases: boolean | null; // keep cuts out of spoken words

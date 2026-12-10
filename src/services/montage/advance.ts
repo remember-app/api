@@ -52,13 +52,18 @@ const SHAPE: Shape = {
     panPct: range(0, 100),
   },
   cuts: {
-    minDurationMs: range(500, 10_000),
-    maxDurationMs: range(1_000, 30_000),
     transitions,
     dissolveMs: range(0, 2_000),
     maxTransitionMs: range(0, 3_000),
+    photos: {
+      minDurationMs: range(500, 10_000),
+      maxDurationMs: range(1_000, 30_000),
+    },
+    videos: {
+      minDurationMs: range(500, 10_000),
+      maxDurationMs: range(1_000, 30_000),
+    },
     onePerDuplicateGroup: boolean,
-    maxUsesPerItem: range(1, 100),
   },
   speech: {
     protectPhrases: boolean,
@@ -133,15 +138,22 @@ function cross(value: unknown, problems: string[]): void {
   const cuts = (value as Record<string, unknown>).cuts;
   if (cuts === null || typeof cuts !== "object" || Array.isArray(cuts)) return;
   const record = cuts as Record<string, unknown>;
-  const min = record.minDurationMs;
-  const max = record.maxDurationMs;
   const dissolve = record.dissolveMs;
   const transition = record.maxTransitionMs;
-  if (typeof min === "number" && typeof max === "number" && min > max) {
-    problems.push("advanceSettings.cuts.minDurationMs must not exceed maxDurationMs");
-  }
-  if (typeof dissolve === "number" && typeof min === "number" && dissolve >= min) {
-    problems.push("advanceSettings.cuts.dissolveMs must be shorter than minDurationMs");
+  for (const kind of ["photos", "videos"]) {
+    const block = record[kind];
+    if (block === null || typeof block !== "object" || Array.isArray(block)) continue;
+    const lengths = block as Record<string, unknown>;
+    const min = lengths.minDurationMs;
+    const max = lengths.maxDurationMs;
+    if (typeof min === "number" && typeof max === "number" && min > max) {
+      problems.push(`advanceSettings.cuts.${kind}.minDurationMs must not exceed maxDurationMs`);
+    }
+    if (typeof dissolve === "number" && typeof min === "number" && dissolve >= min) {
+      problems.push(
+        `advanceSettings.cuts.dissolveMs must be shorter than cuts.${kind}.minDurationMs`,
+      );
+    }
   }
   if (typeof transition === "number" && typeof dissolve === "number" && transition < dissolve) {
     problems.push("advanceSettings.cuts.maxTransitionMs must not be shorter than dissolveMs");

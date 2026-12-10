@@ -9,7 +9,8 @@ export type MontageLimitItem = {
   capturedAt: Date | null;
 };
 
-const DEFAULT_MAX_DURATION_MS = 6000;
+const DEFAULT_PHOTO_MAX_MS = 6000;
+const DEFAULT_VIDEO_MAX_MS = 10_000;
 const MAX_SECONDS = 600;
 const DUPLICATE_BITS = 10;
 const DUPLICATE_SECONDS = 30;
@@ -86,16 +87,16 @@ export function maxMontageSeconds(
 ): number {
   if (items.length === 0) return 0;
   const cuts = advanceSettings?.cuts ?? null;
-  const shotSeconds = Math.max(0, (cuts?.maxDurationMs ?? DEFAULT_MAX_DURATION_MS) / 1000);
-  const maxUses = cuts?.maxUsesPerItem ?? 0;
-  const uses = maxUses > 0 ? maxUses : Number.POSITIVE_INFINITY;
+  const photoSeconds = Math.max(0, (cuts?.photos?.maxDurationMs ?? DEFAULT_PHOTO_MAX_MS) / 1000);
+  const videoSeconds = Math.max(0, (cuts?.videos?.maxDurationMs ?? DEFAULT_VIDEO_MAX_MS) / 1000);
   const groups = cuts?.onePerDuplicateGroup ? duplicateGroups(items) : new Map<string, string>();
   const best = new Map<string, number>();
   for (const item of items) {
     const choice = groups.get(item.itemId) ?? item.itemId;
-    const perUse =
-      item.kind === "photo" ? shotSeconds : Math.min(item.duration ?? shotSeconds, shotSeconds);
-    const contribution = perUse <= 0 ? 0 : perUse * uses;
+    // A photo plays once. A video is cut into any number of non-overlapping pieces,
+    // so the whole file is available.
+    const contribution =
+      item.kind === "photo" ? photoSeconds : Math.max(0, item.duration ?? videoSeconds);
     const current = best.get(choice);
     if (current === undefined || contribution > current) best.set(choice, contribution);
   }

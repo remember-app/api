@@ -22,7 +22,7 @@ test("null stays null and a partial block fills every leaf", () => {
 test("unknown keys and bad values are rejected", () => {
   const problems = validateAdvanceSettings({
     frame: { background: "spin", unknown: 1 },
-    cuts: { minDurationMs: 9000, maxDurationMs: 3000 },
+    cuts: { photos: { minDurationMs: 9000, maxDurationMs: 3000 }, dissolveMs: 100 },
     photos: { motion: "spin" },
     audio: { musicToLiveMaxRatio: 9 },
   });
@@ -37,13 +37,12 @@ test("a template block passes", () => {
     frame: { background: "blur", color: null, blurPx: 24, fit: "contain" },
     photos: { motion: "zoom_in", zoomPct: 8, panPct: 0 },
     cuts: {
-      minDurationMs: 3000,
-      maxDurationMs: 5000,
       transitions: ["cut", "dissolve"],
       dissolveMs: 600,
       maxTransitionMs: 1000,
+      photos: { minDurationMs: 3000, maxDurationMs: 5000 },
+      videos: { minDurationMs: 1500, maxDurationMs: 10_000 },
       onePerDuplicateGroup: true,
-      maxUsesPerItem: 2,
     },
     speech: {
       protectPhrases: true,
@@ -83,12 +82,13 @@ test("preference changes land on the nested key and keep the rest", () => {
   ]);
   assert.equal(patched.cuts?.onePerDuplicateGroup, true);
   assert.equal(patched.photos?.motion, "zoom_in");
-  assert.equal(patched.cuts?.minDurationMs, null);
+  assert.equal(patched.cuts?.photos, null);
   assert.deepEqual(validateAdvanceSettings(patched), []);
 });
 
 test("preference paths must land on a known setting", () => {
   assert.equal(advancePathExists("cuts.onePerDuplicateGroup"), true);
+  assert.equal(advancePathExists("cuts.photos.minDurationMs"), true);
   assert.equal(advancePathExists("audio.ducking.threshold"), true);
   assert.equal(advancePathExists("cuts.unknown"), false);
   assert.equal(advancePathExists("cuts"), false);
