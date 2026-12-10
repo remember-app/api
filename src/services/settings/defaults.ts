@@ -27,7 +27,7 @@ export const ANALYSIS_LEVEL_KEY = "analysis.level";
 
 export const MONTAGE_LEVEL_KEY = "montage.level";
 
-export const DEFAULT_ANALYSIS_LEVEL: AnalysisLevel = "medium";
+export const DEFAULT_ANALYSIS_LEVEL: AnalysisLevel = "low";
 
 export const DEFAULT_MONTAGE_LEVEL: MontageLevel = "low";
 
