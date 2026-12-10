@@ -43,7 +43,7 @@ export type MontagePreferenceSelectionResponse = {
 
 export type MontagePreferenceGroupResponse = {
   id: string;
-  about: Record<Language, { name: string; description: string | null }>;
+  about: Record<Language, { name: string; description: string | null; question: string }>;
   multiple: boolean;
   position: number;
 };
@@ -72,6 +72,7 @@ export type MontageChargeResponse = {
 export type MontagePreviewResponse = {
   problems: string[];
   quote: number;
+  maxSeconds: number;
 };
 
 export type MontageManifestResponse = {
@@ -131,4 +132,5 @@ export type MontageTemplateResponse = {
   coverId: string | null;
   coverUrl: string | null;
   referenceMediaId: string | null;
+  maxSeconds: number;
 };

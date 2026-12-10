@@ -27,6 +27,7 @@ import {
   normalizeAdvanceSettings,
   validateAdvanceSettings,
 } from "./advance.ts";
+import { type MontageLimitItem, maxMontageSeconds } from "./limits.ts";
 import { resolvePreferences } from "./preferences.ts";
 import { validateOrder } from "./validate.ts";
 
@@ -86,6 +87,7 @@ export type NewMontage = {
 export type MontagePreview = {
   problems: string[];
   quote: number;
+  maxSeconds: number;
 };
 
 type AnalysisTarget = {
@@ -128,6 +130,12 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
     template?.settings.advanceSettings ?? null,
     preferences.changes,
   );
+  const maxSeconds = maxMontageSeconds(order.items, advanceSettings);
+  if (maxSeconds > 0 && input.config.targetSeconds > maxSeconds) {
+    problems.push(
+      `targetSeconds ${input.config.targetSeconds} exceeds the maximum ${Math.floor(maxSeconds)} seconds for these items and this template`,
+    );
+  }
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
   if (problems.length > 0) return { denial: "invalid", problems };
 
@@ -236,7 +244,7 @@ export async function previewMontage(input: {
 }): Promise<MontagePreview> {
   const level = input.config.level ?? (await montageLevel());
   const levelIssue = levelProblem(level);
-  if (levelIssue !== null) return { problems: [levelIssue], quote: 0 };
+  if (levelIssue !== null) return { problems: [levelIssue], quote: 0, maxSeconds: 0 };
   const analysisDefault = await analysisLevel();
   const order = await validateOrder(input.projectId, input.config, analysisDefault);
   const preferences = await resolvePreferences(input.config.preferences);
@@ -249,8 +257,14 @@ export async function previewMontage(input: {
     template?.settings.advanceSettings ?? null,
     preferences.changes,
   );
+  const maxSeconds = maxMontageSeconds(order.items, advanceSettings);
+  if (maxSeconds > 0 && input.config.targetSeconds > maxSeconds) {
+    problems.push(
+      `targetSeconds ${input.config.targetSeconds} exceeds the maximum ${Math.floor(maxSeconds)} seconds for these items and this template`,
+    );
+  }
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
-  if (problems.length > 0) return { problems, quote: 0 };
+  if (problems.length > 0) return { problems, quote: 0, maxSeconds };
   const targets = new Map<MediaId, AnalysisTarget>();
   for (const item of order.items) {
     if (!item.analyzed) {
@@ -285,6 +299,7 @@ export async function previewMontage(input: {
     quote:
       analysisQuote(fresh, pricing, rates.markup) +
       montageQuote(order.items.length, pricing, rates.markup),
+    maxSeconds,
   };
 }
 
@@ -344,11 +359,13 @@ export async function setMontageStatus(
   return rows.length > 0;
 }
 
-type TemplateRow = Omit<MontageTemplate, "settings"> & {
+type TemplateRow = Omit<MontageTemplate, "settings" | "maxSeconds"> & {
   settings: Omit<MontageTemplateSettings, "advanceSettings"> & { advanceSettings?: unknown };
 };
 
-const templateFrom = (row: TemplateRow): MontageTemplate => ({
+type TemplateBase = Omit<MontageTemplate, "maxSeconds">;
+
+const templateFrom = (row: TemplateRow): TemplateBase => ({
   ...row,
   settings: {
     ...row.settings,
@@ -356,7 +373,36 @@ const templateFrom = (row: TemplateRow): MontageTemplate => ({
   },
 });
 
-export async function listTemplates(): Promise<MontageTemplate[]> {
+async function projectLimitItems(projectId: ProjectId): Promise<MontageLimitItem[]> {
+  const rows = await sql<
+    {
+      itemId: string;
+      kind: MediaKind;
+      duration: number | null;
+      perceptualHash: string | null;
+      capturedAt: string | null;
+    }[]
+  >`
+    select
+      pi.id as "itemId",
+      pi.kind,
+      nullif(m.meta->>'duration', '')::float8 as "duration",
+      m.perceptual_hash as "perceptualHash",
+      nullif(m.meta->>'at', '') as "capturedAt"
+    from project_items pi
+    join media_items m on m.id = pi.original_id
+    where pi.project_id = ${projectId}
+  `;
+  return rows.map((row) => ({
+    itemId: row.itemId,
+    kind: row.kind,
+    duration: row.duration,
+    perceptualHash: row.perceptualHash ?? "",
+    capturedAt: row.capturedAt ? new Date(row.capturedAt) : null,
+  }));
+}
+
+export async function listTemplates(projectId: ProjectId): Promise<MontageTemplate[]> {
   const rows = await sql<TemplateRow[]>`
     select
       id,
@@ -367,10 +413,17 @@ export async function listTemplates(): Promise<MontageTemplate[]> {
     from montage_templates
     order by about -> 'en' ->> 'name'
   `;
-  return rows.map(templateFrom);
+  const items = await projectLimitItems(projectId);
+  return rows.map((row) => {
+    const template = templateFrom(row);
+    return {
+      ...template,
+      maxSeconds: maxMontageSeconds(items, template.settings.advanceSettings),
+    };
+  });
 }
 
-export async function getTemplate(id: TemplateId): Promise<MontageTemplate | undefined> {
+export async function getTemplate(id: TemplateId): Promise<TemplateBase | undefined> {
   const [row] = await sql<TemplateRow[]>`
     select
       id,

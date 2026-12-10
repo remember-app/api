@@ -102,7 +102,7 @@ export function montageRoutes(app: FastifyInstance) {
       const access = await memberAccess(request.params.projectId, request.authenticated!.user.id);
       if (!access) return fail(reply, 404, "not_found");
       const ttl = config.media.downloadTtlSeconds();
-      const templates = await listTemplates();
+      const templates = await listTemplates(request.params.projectId as ProjectId);
       return Promise.all(
         templates.map(async (template) => {
           const cover = template.coverId ? await getMedia(template.coverId) : undefined;

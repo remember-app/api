@@ -11,6 +11,8 @@ export type ResolvedOrderItem = {
   mediaId: MediaId;
   kind: MediaKind;
   duration: number | null;
+  perceptualHash: string;
+  capturedAt: Date | null;
   analyzed: boolean;
 };
 
@@ -71,6 +73,8 @@ export async function validateOrder(
       mediaId: MediaId;
       kind: MediaKind;
       duration: number | null;
+      perceptualHash: string | null;
+      capturedAt: string | null;
       analysis: unknown;
     }[]
   >`
@@ -79,6 +83,8 @@ export async function validateOrder(
       pi.original_id as "mediaId",
       pi.kind,
       nullif(m.meta->>'duration', '')::float8 as "duration",
+      m.perceptual_hash as "perceptualHash",
+      nullif(m.meta->>'at', '') as "capturedAt",
       pi.analysis
     from project_items pi
     join media_items m on m.id = pi.original_id
@@ -89,6 +95,8 @@ export async function validateOrder(
     mediaId: row.mediaId,
     kind: row.kind,
     duration: row.duration,
+    perceptualHash: row.perceptualHash ?? "",
+    capturedAt: row.capturedAt ? new Date(row.capturedAt) : null,
     analyzed: analysisSatisfies(row.analysis, effectiveAnalysisLevel(row.kind, level)),
   }));
   const found = new Set(items.map((item) => item.itemId));

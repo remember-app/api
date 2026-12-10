@@ -154,7 +154,7 @@ export type MontageSource = {
 
 export type MontagePreferenceGroup = {
   id: string;
-  about: Record<Language, { name: string; description: string | null }>;
+  about: Record<Language, { name: string; description: string | null; question: string }>;
   multiple: boolean;
   position: number;
 };
@@ -193,4 +193,5 @@ export type MontageTemplate = {
     }
   >;
   referenceMediaId: MediaId | null;
+  maxSeconds: number;
 };
