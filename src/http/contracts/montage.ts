@@ -73,6 +73,7 @@ export type MontagePreviewResponse = {
   problems: string[];
   quote: number;
   maxSeconds: number;
+  maxShots: number;
 };
 
 export type MontageManifestResponse = {

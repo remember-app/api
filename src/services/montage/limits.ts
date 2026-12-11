@@ -1,5 +1,5 @@
 import type { MediaKind } from "../../types/mediaItem.ts";
-import type { MontageAdvanceSetting } from "../../types/montage.ts";
+import type { MontageAdvanceSetting, MontageLevel } from "../../types/montage.ts";
 
 export type MontageLimitItem = {
   itemId: string;
@@ -7,6 +7,13 @@ export type MontageLimitItem = {
   duration: number | null;
   perceptualHash: string;
   capturedAt: Date | null;
+};
+
+// Keep in sync with projects/montage/src/harness/policies.py.
+export const LEVEL_MAX_SHOTS: Record<MontageLevel, number> = {
+  low: 60,
+  medium: 150,
+  high: 400,
 };
 
 const DEFAULT_PHOTO_MAX_MS = 6000;
@@ -79,6 +86,10 @@ export function duplicateGroups(items: readonly MontageLimitItem[]): Map<string,
     for (const itemId of members) result.set(itemId, label);
   }
   return result;
+}
+
+export function maxShotsFor(level: MontageLevel): number {
+  return LEVEL_MAX_SHOTS[level];
 }
 
 export function maxMontageSeconds(
