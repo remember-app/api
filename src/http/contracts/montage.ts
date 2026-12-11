@@ -73,7 +73,7 @@ export type MontagePreviewResponse = {
   problems: string[];
   quote: number;
   maxSeconds: number;
-  maxShots: number;
+  levelMaxShots: Record<MontageLevel, number>;
 };
 
 export type MontageManifestResponse = {

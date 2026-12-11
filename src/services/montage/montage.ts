@@ -27,7 +27,12 @@ import {
   normalizeAdvanceSettings,
   validateAdvanceSettings,
 } from "./advance.ts";
-import { type MontageLimitItem, maxMontageSeconds, maxShotsFor } from "./limits.ts";
+import {
+  LEVEL_MAX_SHOTS,
+  type MontageLimitItem,
+  maxMontageSeconds,
+  maxShotsFor,
+} from "./limits.ts";
 import { resolvePreferences } from "./preferences.ts";
 import { validateOrder } from "./validate.ts";
 
@@ -88,7 +93,7 @@ export type MontagePreview = {
   problems: string[];
   quote: number;
   maxSeconds: number;
-  maxShots: number;
+  levelMaxShots: Record<MontageLevel, number>;
 };
 
 type AnalysisTarget = {
@@ -245,7 +250,6 @@ export async function previewMontage(input: {
   config: MontageSetting & MontageSource & { level?: MontageLevel | null };
 }): Promise<MontagePreview> {
   const level = input.config.level ?? (await montageLevel());
-  const maxShots = maxShotsFor(level);
   const order = await validateOrder(input.projectId, input.config);
   const preferences = await resolvePreferences(input.config.preferences);
   const problems = [...order.problems, ...preferences.problems];
@@ -264,7 +268,8 @@ export async function previewMontage(input: {
     );
   }
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
-  if (problems.length > 0) return { problems, quote: 0, maxSeconds, maxShots };
+  if (problems.length > 0)
+    return { problems, quote: 0, maxSeconds, levelMaxShots: LEVEL_MAX_SHOTS };
   const targets = new Map<MediaId, AnalysisTarget>();
   for (const item of order.items) {
     if (!item.analyzed) {
@@ -300,7 +305,7 @@ export async function previewMontage(input: {
       analysisQuote(fresh, pricing, rates.markup) +
       montageQuote(order.items.length, pricing, rates.markup, level),
     maxSeconds,
-    maxShots,
+    levelMaxShots: LEVEL_MAX_SHOTS,
   };
 }
 
