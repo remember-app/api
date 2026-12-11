@@ -9,17 +9,20 @@ export type QuoteItem = {
 
 const DEFAULT_SECONDS = 10;
 
+const VIDEO_FPS = 5;
+const VIDEO_FRAME_TOKENS = { input: 90, output: 40 };
+
 const MONTAGE_SCALE: Record<MontageLevel, number> = { low: 1, medium: 1.5, high: 3 };
 
 const tokens = (item: QuoteItem): { input: number; output: number } => {
   const duration = item.duration && item.duration > 0 ? item.duration : DEFAULT_SECONDS;
   if (item.kind === "photo") return { input: 1300, output: 300 };
   if (item.kind === "audio") return { input: 500 + Math.ceil(duration * 6), output: 400 };
-  // One request with the whole video; the estimate follows a one-frame-per-ten-seconds step.
-  const segments = Math.max(1, Math.ceil(duration / 10));
+  // The worker sends the whole video at five frames per second.
+  const frames = Math.max(1, Math.ceil(duration * VIDEO_FPS));
   return {
-    input: 500 + Math.ceil(duration * 6) + segments * 900,
-    output: 300 + segments * 400,
+    input: 500 + Math.ceil(duration * 6) + frames * VIDEO_FRAME_TOKENS.input,
+    output: 300 + frames * VIDEO_FRAME_TOKENS.output,
   };
 };
 
