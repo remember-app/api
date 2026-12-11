@@ -104,9 +104,6 @@ export type CreateMontageResult =
 
 class InsufficientFundsError extends Error {}
 
-const levelProblem = (level: MontageLevel): string | null =>
-  level === "low" ? null : `montage level ${level} is not implemented yet; only low is available`;
-
 function resolveAdvanceSettings(
   base: MontageAdvanceSetting | null,
   changes: readonly AdvanceChange[],
@@ -140,8 +137,6 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
   if (problems.length > 0) return { denial: "invalid", problems };
 
   const level = input.config.level ?? (await montageLevel());
-  const levelIssue = levelProblem(level);
-  if (levelIssue !== null) return { denial: "invalid", problems: [levelIssue] };
   const pricing = await modelPrice(await aiModel());
   const rates = await billing();
   try {
@@ -201,7 +196,7 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
       }
       const quote =
         analysisQuote(fresh, pricing, rates.markup) +
-        montageQuote(order.items.length, pricing, rates.markup);
+        montageQuote(order.items.length, pricing, rates.markup, level);
       const held = await holdFunds(
         tx,
         {
@@ -217,6 +212,7 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
         row.id,
         tx,
         dependencies.length > 0 ? dependencies : null,
+        level,
       );
       await createCharge(tx, {
         jobId: montageJob,
@@ -243,8 +239,6 @@ export async function previewMontage(input: {
   config: MontageSetting & MontageSource & { level?: MontageLevel | null };
 }): Promise<MontagePreview> {
   const level = input.config.level ?? (await montageLevel());
-  const levelIssue = levelProblem(level);
-  if (levelIssue !== null) return { problems: [levelIssue], quote: 0, maxSeconds: 0 };
   const analysisDefault = await analysisLevel();
   const order = await validateOrder(input.projectId, input.config, analysisDefault);
   const preferences = await resolvePreferences(input.config.preferences);
@@ -298,7 +292,7 @@ export async function previewMontage(input: {
     problems: [],
     quote:
       analysisQuote(fresh, pricing, rates.markup) +
-      montageQuote(order.items.length, pricing, rates.markup),
+      montageQuote(order.items.length, pricing, rates.markup, level),
     maxSeconds,
   };
 }
@@ -325,10 +319,11 @@ export async function retryMontage(id: MontageId): Promise<Montage | undefined> 
       `;
       const payFrom = previous?.payFrom ?? "user";
       const userId = previous?.userId ?? row.createdBy;
-      const quote = montageQuote(shots, pricing, rates.markup);
+      const level = row.manifest.preparationConfig?.level ?? (await montageLevel());
+      const quote = montageQuote(shots, pricing, rates.markup, level);
       const held = await holdFunds(tx, { payFrom, projectId: row.projectId, userId }, quote);
       if (!held) throw new InsufficientFundsError();
-      const jobId = await enqueue("montage", id, tx, null);
+      const jobId = await enqueue("montage", id, tx, null, level);
       await createCharge(tx, {
         jobId,
         jobs: [jobId],
