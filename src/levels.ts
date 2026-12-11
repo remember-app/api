@@ -1,14 +1,11 @@
-import type { MediaKind } from "./types/mediaItem.ts";
 import type { AnalysisLevel } from "./types/project.ts";
+
+export const ANALYSIS_LEVEL: AnalysisLevel = "high";
 
 export const LEVEL_RANK: Record<AnalysisLevel, number> = { low: 0, medium: 1, high: 2 };
 
 export function rank(level: AnalysisLevel | null | undefined): number {
   return LEVEL_RANK[level ?? "low"];
-}
-
-export function effectiveAnalysisLevel(kind: MediaKind, level: AnalysisLevel): AnalysisLevel {
-  return kind === "video" ? level : "high";
 }
 
 export function analysisLevelOf(analysis: unknown): AnalysisLevel {

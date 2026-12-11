@@ -3,12 +3,10 @@ import {
   AI_MODEL_KEY,
   ANALYSIS_GRADING_IMPORTANCE_KEY,
   ANALYSIS_GRADING_QUALITY_KEY,
-  ANALYSIS_LEVEL_KEY,
   BILLING_KEY,
   DEFAULT_AI_MODEL,
   DEFAULT_ANALYSIS_GRADING_IMPORTANCE,
   DEFAULT_ANALYSIS_GRADING_QUALITY,
-  DEFAULT_ANALYSIS_LEVEL,
   DEFAULT_BILLING,
   DEFAULT_INVITE_REWARDS,
   DEFAULT_MONTAGE_LEVEL,
@@ -40,10 +38,6 @@ const SETTINGS: { key: string; value: Json }[] = [
     value: DEFAULT_MUSIC_GRADING,
   },
   {
-    key: ANALYSIS_LEVEL_KEY,
-    value: DEFAULT_ANALYSIS_LEVEL,
-  },
-  {
     key: MONTAGE_LEVEL_KEY,
     value: DEFAULT_MONTAGE_LEVEL,
   },
@@ -66,7 +60,7 @@ export async function seedSettings(): Promise<void> {
   // Token prices were replaced by catalog estimates and the settled cost.
   await sql`
     delete from settings
-    where key in ('analysis.grading', 'ai.providerRates', 'analysis.price', 'montage.price')
+    where key in ('analysis.grading', 'analysis.level', 'ai.providerRates', 'analysis.price', 'montage.price')
   `;
   for (const setting of SETTINGS) {
     await sql`

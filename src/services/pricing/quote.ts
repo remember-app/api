@@ -1,11 +1,9 @@
 import type { MediaKind } from "../../types/mediaItem.ts";
 import type { MontageLevel } from "../../types/montage.ts";
-import type { AnalysisLevel } from "../../types/project.ts";
 import type { Price } from "./catalog.ts";
 
 export type QuoteItem = {
   kind: MediaKind;
-  level: AnalysisLevel;
   duration: number | null;
 };
 
@@ -17,15 +15,12 @@ const tokens = (item: QuoteItem): { input: number; output: number } => {
   const duration = item.duration && item.duration > 0 ? item.duration : DEFAULT_SECONDS;
   if (item.kind === "photo") return { input: 1300, output: 300 };
   if (item.kind === "audio") return { input: 500 + Math.ceil(duration * 6), output: 400 };
-  if (item.level === "medium" || item.level === "high") {
-    const segmentSeconds = item.level === "high" ? 10 : 20;
-    const segments = Math.max(1, Math.ceil(duration / segmentSeconds));
-    return {
-      input: 500 + Math.ceil(duration * 6) + segments * 900,
-      output: 300 + segments * 400,
-    };
-  }
-  return { input: 2000, output: 500 };
+  // One request with the whole video; the estimate follows a one-frame-per-ten-seconds step.
+  const segments = Math.max(1, Math.ceil(duration / 10));
+  return {
+    input: 500 + Math.ceil(duration * 6) + segments * 900,
+    output: 300 + segments * 400,
+  };
 };
 
 export function withMarkup(cost: number, markup: number): number {

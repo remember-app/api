@@ -1,5 +1,4 @@
 import type { MontageLevel } from "../../types/montage.ts";
-import type { AnalysisLevel } from "../../types/project.ts";
 
 export type Reward = { money: number; storage: number };
 
@@ -23,11 +22,7 @@ export const ANALYSIS_GRADING_QUALITY_KEY = "analysis.grading.quality";
 
 export const MUSIC_GRADING_KEY = "music.grading";
 
-export const ANALYSIS_LEVEL_KEY = "analysis.level";
-
 export const MONTAGE_LEVEL_KEY = "montage.level";
-
-export const DEFAULT_ANALYSIS_LEVEL: AnalysisLevel = "low";
 
 export const DEFAULT_MONTAGE_LEVEL: MontageLevel = "low";
 

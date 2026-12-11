@@ -1,5 +1,5 @@
 import { type Db, sql } from "../../integrations/db/index.ts";
-import { analysisSatisfies, effectiveAnalysisLevel } from "../../levels.ts";
+import { ANALYSIS_LEVEL, analysisSatisfies } from "../../levels.ts";
 import type { MediaId, ProjectId, ProjectItemId, UserId } from "../../types/id.ts";
 import type { MediaKind } from "../../types/mediaItem.ts";
 import type { AnalysisLevel } from "../../types/project.ts";
@@ -8,7 +8,7 @@ import { modelPrice } from "../pricing/catalog.ts";
 import { analysisQuote } from "../pricing/quote.ts";
 import { accessOf, isAdmin } from "../project/access.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
-import { aiModel, analysisLevel, billing } from "../settings/settings.ts";
+import { aiModel, billing } from "../settings/settings.ts";
 
 class InsufficientFundsError extends Error {}
 
@@ -41,7 +41,6 @@ async function freshMedia(
   itemIds: ProjectItemId[],
   db: Db,
   force: boolean,
-  level: AnalysisLevel,
 ): Promise<Candidate[]> {
   const rows = await db<
     { mediaId: MediaId; kind: MediaKind; analysis: unknown; duration: number | null }[]
@@ -55,12 +54,11 @@ async function freshMedia(
   `;
   const candidates = new Map<MediaId, Candidate>();
   for (const row of rows) {
-    const wanted = effectiveAnalysisLevel(row.kind, level);
-    if (force || !analysisSatisfies(row.analysis, wanted)) {
+    if (force || !analysisSatisfies(row.analysis, ANALYSIS_LEVEL)) {
       candidates.set(row.mediaId, {
         mediaId: row.mediaId,
         kind: row.kind,
-        level: wanted,
+        level: ANALYSIS_LEVEL,
         duration: row.duration,
       });
     }
@@ -93,7 +91,7 @@ export async function previewAnalysis(
   if (allowed !== "ok") return { denial: allowed };
   const pricing = await modelPrice(await aiModel());
   const rates = await billing();
-  const fresh = await freshMedia(projectId, itemIds, sql, force, await analysisLevel());
+  const fresh = await freshMedia(projectId, itemIds, sql, force);
   return {
     queued: fresh.length,
     quote: analysisQuote(fresh, pricing, rates.markup),
@@ -111,11 +109,10 @@ export async function analyzeItems(
 
   const pricing = await modelPrice(await aiModel());
   const rates = await billing();
-  const level = await analysisLevel();
   try {
     return await sql.begin(async (tx): Promise<{ queued: number; quote: number }> => {
       await tx`select pg_advisory_xact_lock(hashtext(${projectId}::text))`;
-      const fresh = await freshMedia(projectId, itemIds, tx, force, level);
+      const fresh = await freshMedia(projectId, itemIds, tx, force);
       if (force) {
         for (const candidate of fresh) {
           await tx`
@@ -166,7 +163,6 @@ export async function listAnalysisJobs(
 ): Promise<AnalysisJobsResult> {
   const allowed = await accessTo(projectId, userId);
   if (allowed !== "ok") return { denial: allowed };
-  const level = await analysisLevel();
   const rows = await sql<AnalysisJobRow[]>`
     select
       pi.id as "itemId",
@@ -188,14 +184,12 @@ export async function listAnalysisJobs(
     order by coalesce(j.updated_at, pi.created_at) desc
   `;
   const items: AnalysisJob[] = rows.map((row) => {
-    const done = analysisSatisfies(row.analysis, effectiveAnalysisLevel(row.kind, level));
+    const done = analysisSatisfies(row.analysis, ANALYSIS_LEVEL);
     const status: AnalysisJobStatus = done
       ? "done"
       : row.jobStatus === "queued" || row.jobStatus === "running" || row.jobStatus === "failed"
         ? row.jobStatus
-        : row.analysis !== null
-          ? "done"
-          : "queued";
+        : "queued";
     return {
       itemId: row.itemId,
       mediaId: row.mediaId,

@@ -1,13 +1,10 @@
 import { sql } from "../../integrations/db/index.ts";
 import type { MontageLevel } from "../../types/montage.ts";
-import type { AnalysisLevel } from "../../types/project.ts";
 import {
   AI_MODEL_KEY,
-  ANALYSIS_LEVEL_KEY,
   BILLING_KEY,
   type Billing,
   DEFAULT_AI_MODEL,
-  DEFAULT_ANALYSIS_LEVEL,
   DEFAULT_BILLING,
   DEFAULT_INVITE_REWARDS,
   DEFAULT_MONTAGE_LEVEL,
@@ -52,14 +49,6 @@ const amount = (value: unknown, key: string, what: string): number => {
   }
   return number;
 };
-
-export async function analysisLevel(): Promise<AnalysisLevel> {
-  return level(
-    await optionalSetting(ANALYSIS_LEVEL_KEY),
-    ANALYSIS_LEVEL_KEY,
-    DEFAULT_ANALYSIS_LEVEL,
-  );
-}
 
 export async function montageLevel(): Promise<MontageLevel> {
   return level(await optionalSetting(MONTAGE_LEVEL_KEY), MONTAGE_LEVEL_KEY, DEFAULT_MONTAGE_LEVEL);

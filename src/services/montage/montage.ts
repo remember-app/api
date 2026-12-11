@@ -1,5 +1,5 @@
 import { sql } from "../../integrations/db/index.ts";
-import { effectiveAnalysisLevel } from "../../levels.ts";
+import { ANALYSIS_LEVEL } from "../../levels.ts";
 import { page } from "../../pagination.ts";
 import type { Page } from "../../types/api.ts";
 import type { MediaId, MontageId, ProjectId, TemplateId, UserId } from "../../types/id.ts";
@@ -20,7 +20,7 @@ import { type ChargeView, createCharge, holdFunds } from "../charges/charges.ts"
 import { modelPrice } from "../pricing/catalog.ts";
 import { analysisQuote, montageQuote } from "../pricing/quote.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
-import { aiModel, analysisLevel, billing, montageLevel } from "../settings/settings.ts";
+import { aiModel, billing, montageLevel } from "../settings/settings.ts";
 import {
   type AdvanceChange,
   applyAdvanceChanges,
@@ -115,8 +115,7 @@ function resolveAdvanceSettings(
 }
 
 export async function createMontage(input: NewMontage): Promise<CreateMontageResult> {
-  const analysisDefault = await analysisLevel();
-  const order = await validateOrder(input.projectId, input.config, analysisDefault);
+  const order = await validateOrder(input.projectId, input.config);
   const preferences = await resolvePreferences(input.config.preferences);
   const problems = [...order.problems, ...preferences.problems];
   const template = input.templateId === null ? undefined : await getTemplate(input.templateId);
@@ -167,7 +166,7 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
           targets.set(item.mediaId, {
             mediaId: item.mediaId,
             kind: item.kind,
-            level: effectiveAnalysisLevel(item.kind, analysisDefault),
+            level: ANALYSIS_LEVEL,
             duration: item.duration,
           });
         }
@@ -177,7 +176,7 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
           targets.set(song.mediaId, {
             mediaId: song.mediaId,
             kind: "audio",
-            level: effectiveAnalysisLevel("audio", analysisDefault),
+            level: ANALYSIS_LEVEL,
             duration: song.duration,
           });
         }
@@ -239,8 +238,7 @@ export async function previewMontage(input: {
   config: MontageSetting & MontageSource & { level?: MontageLevel | null };
 }): Promise<MontagePreview> {
   const level = input.config.level ?? (await montageLevel());
-  const analysisDefault = await analysisLevel();
-  const order = await validateOrder(input.projectId, input.config, analysisDefault);
+  const order = await validateOrder(input.projectId, input.config);
   const preferences = await resolvePreferences(input.config.preferences);
   const problems = [...order.problems, ...preferences.problems];
   const template = input.templateId === null ? undefined : await getTemplate(input.templateId);
@@ -265,7 +263,7 @@ export async function previewMontage(input: {
       targets.set(item.mediaId, {
         mediaId: item.mediaId,
         kind: item.kind,
-        level: effectiveAnalysisLevel(item.kind, analysisDefault),
+        level: ANALYSIS_LEVEL,
         duration: item.duration,
       });
     }
@@ -275,7 +273,7 @@ export async function previewMontage(input: {
       targets.set(song.mediaId, {
         mediaId: song.mediaId,
         kind: "audio",
-        level: effectiveAnalysisLevel("audio", analysisDefault),
+        level: ANALYSIS_LEVEL,
         duration: song.duration,
       });
     }

@@ -1,9 +1,8 @@
 import { sql } from "../../integrations/db/index.ts";
-import { analysisSatisfies, effectiveAnalysisLevel } from "../../levels.ts";
+import { ANALYSIS_LEVEL, analysisSatisfies } from "../../levels.ts";
 import type { MediaId, ProjectId, ProjectItemId } from "../../types/id.ts";
 import type { MediaKind } from "../../types/mediaItem.ts";
 import type { MontageSetting, MontageSource } from "../../types/montage.ts";
-import type { AnalysisLevel } from "../../types/project.ts";
 import { songsForOrder } from "../song/queries.ts";
 
 export type ResolvedOrderItem = {
@@ -41,7 +40,6 @@ const repeated = (values: readonly string[]): string[] => {
 export async function validateOrder(
   projectId: ProjectId,
   config: MontageSetting & MontageSource,
-  level: AnalysisLevel,
 ): Promise<ResolvedOrder> {
   const problems: string[] = [];
   if (!Number.isInteger(config.targetSeconds) || config.targetSeconds <= 0) {
@@ -97,7 +95,7 @@ export async function validateOrder(
     duration: row.duration,
     perceptualHash: row.perceptualHash ?? "",
     capturedAt: row.capturedAt ? new Date(row.capturedAt) : null,
-    analyzed: analysisSatisfies(row.analysis, effectiveAnalysisLevel(row.kind, level)),
+    analyzed: analysisSatisfies(row.analysis, ANALYSIS_LEVEL),
   }));
   const found = new Set(items.map((item) => item.itemId));
   for (const id of config.includeItemIds) {
@@ -124,7 +122,7 @@ export async function validateOrder(
     songs: songs.map((song) => ({
       mediaId: song.originalId,
       duration: durationOf.get(song.originalId) ?? null,
-      analyzed: analysisSatisfies(song.analysis, effectiveAnalysisLevel("audio", level)),
+      analyzed: analysisSatisfies(song.analysis, ANALYSIS_LEVEL),
     })),
   };
 }
