@@ -17,8 +17,9 @@ export const config = {
 
   rate: {
     windowMs: () => positive("RATE_LIMIT_WINDOW_MINUTES", 15) * 60000,
-    write: () => positive("RATE_LIMIT_WRITE", 300),
-    uploads: () => positive("RATE_LIMIT_UPLOADS", 100),
+    // Один участник скидывает всю галерею мероприятия: на каждый файл приходится start и complete.
+    write: () => positive("RATE_LIMIT_WRITE", 5000),
+    uploads: () => positive("RATE_LIMIT_UPLOADS", 2000),
     montages: () => positive("RATE_LIMIT_MONTAGES", 5),
     invites: () => positive("RATE_LIMIT_INVITES", 30),
   },
