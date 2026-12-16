@@ -231,7 +231,10 @@ export function songRoutes(app: FastifyInstance) {
         if (result.denial === "invalid") {
           return fail(reply, 400, "bad_request", result.problems);
         }
-        return fail(reply, 409, "capacity_exceeded");
+        if (result.denial === "storage") {
+          return fail(reply, 409, "capacity_exceeded", { reason: "storage" });
+        }
+        return fail(reply, 409, "capacity_exceeded", { reason: "tokens" });
       }
       const [song] = await withCovers([result.song], config.media.downloadTtlSeconds());
       return { song, charge: result.charge };
