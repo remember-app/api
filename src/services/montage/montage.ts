@@ -17,8 +17,7 @@ import type {
 } from "../../types/montage.ts";
 import type { AnalysisLevel } from "../../types/project.ts";
 import { type ChargeView, createCharge, holdFunds } from "../charges/charges.ts";
-import { modelPrice } from "../pricing/catalog.ts";
-import { musicPrice } from "../pricing/catalog.ts";
+import { modelPrice, musicPrice } from "../pricing/catalog.ts";
 import { analysisQuote, generationQuote, montageQuote } from "../pricing/quote.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
 import { aiModel, billing, montageLevel } from "../settings/settings.ts";
@@ -109,9 +108,24 @@ type AnalysisTarget = {
 export type CreateMontageResult =
   | { montage: Montage; charge: ChargeView }
   | { denial: "invalid"; problems: string[] }
-  | { denial: "insufficient" };
+  | { denial: "insufficient" }
+  | { denial: "storage"; needed: number; free: number };
 
 class InsufficientFundsError extends Error {}
+
+class StorageFullError extends Error {
+  readonly needed: number;
+  readonly free: number;
+
+  constructor(needed: number, free: number) {
+    super("storage is full");
+    this.needed = needed;
+    this.free = free;
+  }
+}
+
+// 1080p при CRF 20 в готовых роликах занимает 0.6–1.1 МБ в секунду; берём с запасом.
+const MOVIE_BYTES_PER_SECOND = 1_200_000;
 
 function resolveAdvanceSettings(
   base: MontageAdvanceSetting | null,
@@ -156,6 +170,15 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
   try {
     return await sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext(${input.projectId}::text))`;
+      const movieBytes = input.config.targetSeconds * MOVIE_BYTES_PER_SECOND;
+      const [project] = await tx<{ free: string }[]>`
+        select (storage_bytes - storage_used)::text as free
+        from projects where id = ${input.projectId}
+      `;
+      if (!project) throw new Error(`project ${input.projectId} is gone`);
+      if (Number(project.free) < movieBytes) {
+        throw new StorageFullError(movieBytes, Number(project.free));
+      }
       const manifest: MontageManifest = {
         preparationConfig: {
           ...input.config,
@@ -250,6 +273,9 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
     });
   } catch (error) {
     if (error instanceof InsufficientFundsError) return { denial: "insufficient" };
+    if (error instanceof StorageFullError) {
+      return { denial: "storage", needed: error.needed, free: error.free };
+    }
     throw error;
   }
 }
