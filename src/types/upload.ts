@@ -27,4 +27,4 @@ export type UploadFailure = {
 
 export type UploadKind = Upload["kind"];
 
-export type UploadStatus = "pending" | "uploading" | "completed" | "failed";
+export type UploadStatus = "pending" | "uploading" | "completed" | "failed" | "duplicate";

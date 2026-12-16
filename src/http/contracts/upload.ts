@@ -2,7 +2,7 @@ import type { CursorPageResponse } from "./common.ts";
 import type { MediaKind } from "./media.ts";
 import type { PublicUserResponse } from "./user.ts";
 
-export type UploadStatus = "pending" | "uploading" | "completed" | "failed";
+export type UploadStatus = "pending" | "uploading" | "completed" | "failed" | "duplicate";
 
 export type DeriveStatus = "queued" | "running" | "done" | "failed";
 

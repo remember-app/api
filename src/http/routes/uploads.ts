@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { config } from "../../config.ts";
 import { decodeCursor, limitOf } from "../../pagination.ts";
 import {
+  acceptDuplicateUpload,
   cancelUpload,
   completeMediaUpload,
   resumeUpload,
@@ -214,6 +215,27 @@ export function uploadRoutes(app: FastifyInstance) {
     "/uploads/:uploadId/complete",
     completeOptions,
     complete,
+  );
+
+  const keep = async (request: FastifyRequest<{ Params: UploadParams }>, reply: FastifyReply) => {
+    const uploadId = request.params.uploadId;
+    if (!uuidPattern.test(uploadId)) return fail(reply, 404, "not_found");
+    const projectId = projectOf(request.params);
+    if (projectId === undefined || projectId === null) return fail(reply, 404, "not_found");
+    const result = await acceptDuplicateUpload({
+      id: uploadId as UploadId,
+      projectId,
+      userId: request.authenticated!.user.id,
+    });
+    if ("denial" in result) {
+      return fail(reply, result.denial === "forbidden" ? 403 : 404, result.denial);
+    }
+    return { itemId: result.itemId };
+  };
+  app.post<{ Params: UploadParams }>(
+    "/projects/:projectId/uploads/:uploadId/keep",
+    { preHandler: app.authenticate },
+    keep,
   );
 
   const cancel = async (

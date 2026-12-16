@@ -10,7 +10,7 @@ import {
   partUrls,
   storageConfigured,
 } from "../../integrations/storage/s3.ts";
-import type { ProjectId, ProjectItemId, UploadId, UserId } from "../../types/id.ts";
+import type { MediaId, ProjectId, ProjectItemId, UploadId, UserId } from "../../types/id.ts";
 import type { MediaFormat, MediaItem, MediaKind } from "../../types/mediaItem.ts";
 import type { Upload } from "../../types/upload.ts";
 import { StorageFullError, spendProjectStorage, spendUserStorage } from "../consumable/commands.ts";
@@ -290,6 +290,49 @@ export async function completeMediaUpload(input: CompleteUpload): Promise<Comple
     }
     throw error;
   }
+}
+
+export type AcceptDuplicate = {
+  id: UploadId;
+  projectId: ProjectId;
+  userId: UserId;
+};
+
+export type AcceptDuplicateResult =
+  | { itemId: ProjectItemId }
+  | { denial: "not_found" | "forbidden" };
+
+/** Дубликат уже лежит в хранилище: возвращаем кадр в воспоминание без повторной отправки. */
+export async function acceptDuplicateUpload(
+  input: AcceptDuplicate,
+): Promise<AcceptDuplicateResult> {
+  const allowed = await mayUpload(input.projectId, input.userId);
+  if (allowed !== "ok") return { denial: allowed };
+  return sql.begin(async (tx) => {
+    const [row] = await tx<{ mediaId: MediaId | null; kind: MediaKind; uploadedBy: UserId }[]>`
+      select media_id as "mediaId", kind, uploaded_by as "uploadedBy"
+      from uploads
+      where id = ${input.id}
+        and project_id = ${input.projectId}
+        and uploaded_by = ${input.userId}
+        and status = 'duplicate'
+    `;
+    if (!row?.mediaId) return { denial: "not_found" };
+    const [existing] = await tx<{ id: ProjectItemId }[]>`
+      select id from project_items
+      where project_id = ${input.projectId} and original_id = ${row.mediaId}
+    `;
+    const itemId =
+      existing?.id ??
+      (await createItem(input.projectId, row.mediaId, row.kind, row.uploadedBy, tx));
+    await tx`
+      update uploads
+      set status = 'completed', failure = null, allow_duplicate = true, updated_at = now()
+      where id = ${input.id}
+    `;
+    await enqueue("media_derive", input.id, tx);
+    return { itemId };
+  });
 }
 
 async function markFailed(id: UploadId, code: string, message: string | null): Promise<void> {
