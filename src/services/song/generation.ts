@@ -13,8 +13,8 @@ import { songSelect } from "./internal.ts";
 export const MIN_GENERATION_SECONDS = 45;
 export const MAX_GENERATION_SECONDS = 180;
 
-// 192 кбит/с — потолок того, что отдаёт модель; по нему и проверяем место.
-const BYTES_PER_SECOND = 24_000;
+// 200 кбит/с — с запасом над 192 кбит/с модели; по нему заранее проверяем место.
+const BYTES_PER_SECOND = 25_000;
 
 const PROVISIONAL_NAME = "Новая музыка";
 
