@@ -26,11 +26,22 @@ export type GenerateSongInput = {
 
 export type GenerateSongResult =
   | { song: Song; charge: ChargeView; jobId: number }
-  | { denial: "not_found" | "forbidden" | "insufficient" | "storage" }
+  | { denial: "not_found" | "forbidden" | "insufficient" }
+  | { denial: "storage"; needed: number; free: number }
   | { denial: "invalid"; problems: string[] };
 
 class InsufficientFundsError extends Error {}
-class StorageFullError extends Error {}
+
+class StorageFullError extends Error {
+  readonly needed: number;
+  readonly free: number;
+
+  constructor(needed: number, free: number) {
+    super("storage is full");
+    this.needed = needed;
+    this.free = free;
+  }
+}
 
 export async function generateSong(
   projectId: ProjectId,
@@ -68,7 +79,9 @@ export async function generateSong(
         from projects where id = ${projectId}
       `;
       if (!project) return { denial: "not_found" } as const;
-      if (Number(project.free) < estimate) throw new StorageFullError();
+      if (Number(project.free) < estimate) {
+        throw new StorageFullError(estimate, Number(project.free));
+      }
 
       const mediaId = randomUUID() as MediaId;
       await tx`
@@ -136,7 +149,9 @@ export async function generateSong(
     });
   } catch (error) {
     if (error instanceof InsufficientFundsError) return { denial: "insufficient" };
-    if (error instanceof StorageFullError) return { denial: "storage" };
+    if (error instanceof StorageFullError) {
+      return { denial: "storage", needed: error.needed, free: error.free };
+    }
     throw error;
   }
 }

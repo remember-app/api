@@ -232,7 +232,11 @@ export function songRoutes(app: FastifyInstance) {
           return fail(reply, 400, "bad_request", result.problems);
         }
         if (result.denial === "storage") {
-          return fail(reply, 409, "capacity_exceeded", { reason: "storage" });
+          return fail(reply, 409, "capacity_exceeded", {
+            reason: "storage",
+            needed: result.needed,
+            free: result.free,
+          });
         }
         return fail(reply, 409, "capacity_exceeded", { reason: "tokens" });
       }
