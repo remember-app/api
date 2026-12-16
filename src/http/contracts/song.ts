@@ -12,6 +12,7 @@ export type SongResponse = {
   previewCoverUrl: string | null;
   duration: number | null;
   uploadedBy: string | null;
+  status: "generating" | "ready" | "failed";
 };
 
 export type SongWithUrlResponse = SongResponse & {
@@ -26,6 +27,21 @@ export type CreateSongRequest = {
   originalId: string;
   coverId?: string | null;
   previewCoverId?: string | null;
+};
+
+export type GenerateSongRequest = {
+  seconds: number;
+  prompt?: string | null;
+  payFrom: "project" | "user";
+};
+
+export type GenerateSongResponse = {
+  song: SongResponse;
+  charge: {
+    quote: number;
+    actual: number | null;
+    status: "quoted" | "charged" | "cancelled";
+  };
 };
 
 export type UpdateSongRequest = {

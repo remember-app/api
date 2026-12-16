@@ -30,6 +30,10 @@ export function withMarkup(cost: number, markup: number): number {
   return Math.ceil(cost * (1 + markup / 100));
 }
 
+export function generationQuote(price: Price, markup: number): number {
+  return withMarkup(price.request, markup);
+}
+
 export function analysisQuote(items: QuoteItem[], price: Price, markup: number): number {
   let input = 0;
   let output = 0;

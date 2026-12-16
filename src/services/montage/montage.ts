@@ -201,7 +201,14 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
           dependencies.push(live);
           continue;
         }
-        const jobId = await enqueue("media_analysis", target.mediaId, tx, null, target.level);
+        const generating = await liveJobId("song_generation", target.mediaId, tx);
+        const jobId = await enqueue(
+          "media_analysis",
+          target.mediaId,
+          tx,
+          generating === undefined ? null : [generating],
+          target.level,
+        );
         dependencies.push(jobId);
         fresh.push({ ...target, jobId });
       }

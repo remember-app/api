@@ -9,6 +9,8 @@ export type SongAIAnalysis = {
   words: AnalysisSegment[] | null;
 };
 
+export type SongStatus = "generating" | "ready" | "failed";
+
 export type Song = {
   id: SongId;
   name: string;
@@ -20,4 +22,5 @@ export type Song = {
   duration: number | null;
   uploadedBy: UserId | null;
   analysis: SongAIAnalysis | null;
+  status: SongStatus;
 };

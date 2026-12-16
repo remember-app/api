@@ -107,6 +107,9 @@ export async function validateOrder(
   for (const id of config.musicIds) {
     if (!foundSongs.has(id)) problems.push(`song ${id} is not available to this project`);
   }
+  for (const song of songs) {
+    if (song.status === "failed") problems.push(`song ${song.originalId} failed to generate`);
+  }
   const durations =
     config.musicIds.length > 0
       ? await sql<{ mediaId: MediaId; duration: number | null }[]>`

@@ -1,7 +1,7 @@
 import { type Db, sql } from "../../integrations/db/index.ts";
 import type { MontageId, ProjectId, UserId } from "../../types/id.ts";
 
-export type ChargeKind = "montage" | "analysis";
+export type ChargeKind = "montage" | "analysis" | "generation";
 
 export type ChargeView = {
   quote: number;

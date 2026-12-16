@@ -2,7 +2,7 @@ import { type Db, sql } from "../../integrations/db/index.ts";
 import { rank } from "../../levels.ts";
 import type { AnalysisLevel } from "../../types/project.ts";
 
-export type JobKind = "media_derive" | "media_analysis" | "montage";
+export type JobKind = "media_derive" | "media_analysis" | "montage" | "song_generation";
 
 export async function enqueue(
   kind: JobKind,

@@ -12,6 +12,11 @@ import {
   updateOwnSong,
 } from "../../services/song/commands.ts";
 import {
+  generateSong,
+  MAX_GENERATION_SECONDS,
+  MIN_GENERATION_SECONDS,
+} from "../../services/song/generation.ts";
+import {
   getSong,
   listLibrarySongs,
   listOwnSongs,
@@ -41,6 +46,17 @@ const updateBody = {
     author: { type: ["string", "null"], minLength: 1, maxLength: 200 },
     coverId: { type: ["string", "null"] },
     previewCoverId: { type: ["string", "null"] },
+  },
+} as const;
+
+const generateBody = {
+  type: "object",
+  required: ["seconds", "payFrom"],
+  additionalProperties: false,
+  properties: {
+    seconds: { type: "integer", minimum: MIN_GENERATION_SECONDS, maximum: MAX_GENERATION_SECONDS },
+    prompt: { type: ["string", "null"], maxLength: 2000 },
+    payFrom: { type: "string", enum: ["project", "user"] },
   },
 } as const;
 
@@ -187,6 +203,38 @@ export function songRoutes(app: FastifyInstance) {
       }
       const [song] = await withCovers([result.song], config.media.downloadTtlSeconds());
       return song;
+    },
+  );
+
+  app.post<{
+    Params: ProjectParams;
+    Body: { seconds: number; prompt?: string | null; payFrom: "project" | "user" };
+  }>(
+    "/projects/:projectId/songs/generate",
+    { schema: { body: generateBody }, preHandler: app.authenticate },
+    async (request, reply) => {
+      if (!uuidPattern.test(request.params.projectId)) {
+        return fail(reply, 404, "not_found");
+      }
+      const result = await generateSong(
+        request.params.projectId as ProjectId,
+        request.authenticated!.user.id,
+        {
+          seconds: request.body.seconds,
+          prompt: request.body.prompt ?? null,
+          payFrom: request.body.payFrom,
+        },
+      );
+      if ("denial" in result) {
+        if (result.denial === "not_found") return fail(reply, 404, "not_found");
+        if (result.denial === "forbidden") return fail(reply, 403, "forbidden");
+        if (result.denial === "invalid") {
+          return fail(reply, 400, "bad_request", result.problems);
+        }
+        return fail(reply, 409, "capacity_exceeded");
+      }
+      const [song] = await withCovers([result.song], config.media.downloadTtlSeconds());
+      return { song, charge: result.charge };
     },
   );
 
