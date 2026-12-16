@@ -3,7 +3,7 @@ import { sql } from "../../integrations/db/index.ts";
 import type { MediaId, ProjectId, SongId, UserId } from "../../types/id.ts";
 import type { Song } from "../../types/song.ts";
 import { type ChargeView, createCharge, holdFunds } from "../charges/charges.ts";
-import { musicPrice } from "../pricing/catalog.ts";
+import { MUSIC_AUTHOR, musicPrice } from "../pricing/catalog.ts";
 import { generationQuote } from "../pricing/quote.ts";
 import { accessOf, isAdmin } from "../project/access.ts";
 import { enqueue } from "../queue/commands.ts";
@@ -84,8 +84,16 @@ export async function generateSong(
       `;
 
       const [inserted] = await tx<{ id: SongId }[]>`
-        insert into songs (name, original_id, uploaded_by, status, prompt)
-        values (${PROVISIONAL_NAME}, ${mediaId}, ${viewerId}, 'generating', ${input.prompt})
+        insert into songs (name, author, original_id, uploaded_by, status, prompt, generated)
+        values (
+          ${PROVISIONAL_NAME},
+          ${MUSIC_AUTHOR},
+          ${mediaId},
+          ${viewerId},
+          'generating',
+          ${input.prompt},
+          true
+        )
         returning id
       `;
       if (!inserted) throw new Error("song insert returned no row");

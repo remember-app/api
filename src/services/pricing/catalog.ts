@@ -12,6 +12,12 @@ const MUSIC_REQUEST_FALLBACK = 100_000_000; // $0.10 — цена песни, е
 
 export const MUSIC_MODEL = "google/lyria-4";
 
+/** Как модель подписывается автором песни: «google/lyria-4» → «Lyria 4». */
+export const MUSIC_AUTHOR = (MUSIC_MODEL.split("/").pop() ?? MUSIC_MODEL)
+  .split("-")
+  .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+  .join(" ");
+
 let cache: { at: number; models: Map<string, Price> } | null = null;
 
 const nanos = (value: unknown): number | undefined => {

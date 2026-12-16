@@ -23,4 +23,5 @@ export type Song = {
   uploadedBy: UserId | null;
   analysis: SongAIAnalysis | null;
   status: SongStatus;
+  generated: boolean;
 };

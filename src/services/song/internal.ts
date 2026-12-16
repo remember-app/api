@@ -10,7 +10,8 @@ export const songColumns = sql`
   preview_cover_id as "previewCoverId",
   uploaded_by as "uploadedBy",
   analysis,
-  status
+  status,
+  generated
 `;
 
 export const songSelect = sql`
@@ -24,5 +25,6 @@ export const songSelect = sql`
   s.uploaded_by as "uploadedBy",
   s.analysis,
   s.status,
+  s.generated,
   nullif(m.meta->>'duration', '')::float8 as "duration"
 `;

@@ -13,6 +13,7 @@ export type SongResponse = {
   duration: number | null;
   uploadedBy: string | null;
   status: "generating" | "ready" | "failed";
+  generated: boolean;
 };
 
 export type SongWithUrlResponse = SongResponse & {
