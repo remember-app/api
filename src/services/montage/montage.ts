@@ -18,7 +18,8 @@ import type {
 import type { AnalysisLevel } from "../../types/project.ts";
 import { type ChargeView, createCharge, holdFunds } from "../charges/charges.ts";
 import { modelPrice } from "../pricing/catalog.ts";
-import { analysisQuote, montageQuote } from "../pricing/quote.ts";
+import { musicPrice } from "../pricing/catalog.ts";
+import { analysisQuote, generationQuote, montageQuote } from "../pricing/quote.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
 import { aiModel, billing, montageLevel } from "../settings/settings.ts";
 import {
@@ -94,6 +95,8 @@ export type MontagePreview = {
   quote: number;
   maxSeconds: number;
   levelMaxShots: Record<MontageLevel, number>;
+  /** Сколько стоит одна песня, если заказать её на шаге музыки. */
+  generationQuote: number;
 };
 
 type AnalysisTarget = {
@@ -275,8 +278,16 @@ export async function previewMontage(input: {
     );
   }
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
-  if (problems.length > 0)
-    return { problems, quote: 0, maxSeconds, levelMaxShots: LEVEL_MAX_SHOTS };
+  const rates = await billing();
+  if (problems.length > 0) {
+    return {
+      problems,
+      quote: 0,
+      maxSeconds,
+      levelMaxShots: LEVEL_MAX_SHOTS,
+      generationQuote: generationQuote(await musicPrice(), rates.markup),
+    };
+  }
   const targets = new Map<MediaId, AnalysisTarget>();
   for (const item of order.items) {
     if (!item.analyzed) {
@@ -305,7 +316,6 @@ export async function previewMontage(input: {
     }
   }
   const pricing = await modelPrice(await aiModel());
-  const rates = await billing();
   return {
     problems: [],
     quote:
@@ -313,6 +323,7 @@ export async function previewMontage(input: {
       montageQuote(order.items.length, pricing, rates.markup, level),
     maxSeconds,
     levelMaxShots: LEVEL_MAX_SHOTS,
+    generationQuote: generationQuote(await musicPrice(), rates.markup),
   };
 }
 
