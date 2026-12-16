@@ -77,5 +77,6 @@ export async function seedMusic(): Promise<void> {
     where kind = 'audio'
       and id::text <> all(${mediaIds})
       and not exists (select 1 from uploads where uploads.media_id = media_items.id)
+      and not exists (select 1 from songs where songs.original_id = media_items.id)
   `;
 }
