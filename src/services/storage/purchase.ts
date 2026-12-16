@@ -10,10 +10,7 @@ export type PurchaseResult =
   | { purchase: { storage: number; cost: number }; consumables: Consumable }
   | { denial: "invalid" | "insufficient" };
 
-export async function purchaseStorage(
-  userId: UserId,
-  storage: number,
-): Promise<PurchaseResult> {
+export async function purchaseStorage(userId: UserId, storage: number): Promise<PurchaseResult> {
   if (!Number.isSafeInteger(storage) || storage < MIB || storage % MIB !== 0) {
     return { denial: "invalid" };
   }

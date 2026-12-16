@@ -3,9 +3,9 @@ import { deleteObjects } from "../../integrations/storage/s3.ts";
 import { cursorQuerySchema, decodeCursor, limitOf } from "../../pagination.ts";
 import { type MediaPatch, removeMedia, updateMedia } from "../../services/media/commands.ts";
 import {
+  galleryPage,
   type ItemLinkRequest,
   type ItemLinkVariant,
-  galleryPage,
   itemLinks,
   itemView,
   mediaView,

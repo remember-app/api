@@ -84,7 +84,10 @@ export async function refundProject(db: Db, projectId: ProjectId): Promise<Relea
   const money = Number(project.balance);
   const storage = Number(project.storage);
   if (money > 0) {
-    const parts = shares(money, rows.map((row) => row.money));
+    const parts = shares(
+      money,
+      rows.map((row) => row.money),
+    );
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
       const share = parts[index];
@@ -93,7 +96,10 @@ export async function refundProject(db: Db, projectId: ProjectId): Promise<Relea
     }
   }
   if (storage > 0) {
-    const parts = shares(storage, rows.map((row) => row.storage));
+    const parts = shares(
+      storage,
+      rows.map((row) => row.storage),
+    );
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
       const share = parts[index];
@@ -126,7 +132,10 @@ export async function releaseProject(
     : 0;
 
   if (money > 0) {
-    const parts = shares(money, rows.map((row) => row.money));
+    const parts = shares(
+      money,
+      rows.map((row) => row.money),
+    );
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
       const share = parts[index];
@@ -145,7 +154,10 @@ export async function releaseProject(
   }
 
   if (storage > 0) {
-    const parts = shares(storage, rows.map((row) => row.storage));
+    const parts = shares(
+      storage,
+      rows.map((row) => row.storage),
+    );
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
       const share = parts[index];

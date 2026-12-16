@@ -145,8 +145,7 @@ async function itemViews(items: ProjectItem[]): Promise<ItemView[]> {
         uploader: byUser.get(item.uploadedBy) ?? null,
         variants: {
           original: item.originalId,
-          compressed:
-            item.compressedId && byId.has(item.compressedId) ? item.compressedId : null,
+          compressed: item.compressedId && byId.has(item.compressedId) ? item.compressedId : null,
           previews,
         },
         links,
