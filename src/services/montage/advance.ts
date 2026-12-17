@@ -63,7 +63,7 @@ const SHAPE: Shape = {
     },
     videos: {
       minDurationMs: range(500, 10_000),
-      maxDurationMs: range(1_000, 30_000),
+      maxDurationMs: range(1_000, 60_000),
     },
     onePerDuplicateGroup: boolean,
   },
