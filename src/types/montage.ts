@@ -32,12 +32,14 @@ export type Montage = {
   error: string | null;
 };
 
-export type MontageStage = "analysis" | "preparation" | "directing" | "editing";
+export type MontageStage = "analysis" | "material" | "storyboard" | "music";
 
 export type MontageManifest = {
   preparationConfig: MontagePreparationStageConfig | null;
   directingInput: MontageDirectingStageInput | null;
+  brief?: MontageBrief | null;
   editingParams: MontageEditingStageParams | null;
+  musicParams?: MontageMusicStageParams | null;
 };
 
 export type MontageJournalPreparation = {
@@ -49,11 +51,17 @@ export type MontageJournalPreparation = {
 export type MontageJournal = {
   directing: MontageJournalDirecting | null;
   preparation: MontageJournalPreparation | null;
+  music?: MontageJournalMusic | null;
 };
 
 export type MontageJournalDirecting = {
   text: string;
   usedItemIds: ProjectItemId[];
+};
+
+export type MontageJournalMusic = {
+  text: string;
+  usedSongIds: MediaId[];
 };
 
 export type MontagePreparationStageConfig = Omit<MontageSetting, "preferences"> &
@@ -69,8 +77,17 @@ export type MontageDirectingStageInput = {
   mergedMontageData: Record<string, unknown>;
 };
 
+export type MontageBrief = {
+  story: string;
+  moments: unknown[];
+};
+
 export type MontageEditingStageParams = {
   commands: unknown[];
+};
+
+export type MontageMusicStageParams = {
+  cues: unknown[];
 };
 
 export type MontageSetting = {

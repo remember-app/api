@@ -1,7 +1,7 @@
 import type { MontageAdvanceSetting } from "../../types/montage.ts";
 import type { Language } from "./user.ts";
 
-export type MontageStage = "analysis" | "preparation" | "directing" | "editing";
+export type MontageStage = "analysis" | "material" | "storyboard" | "music";
 
 export type MontageStatus = "queued" | "processing" | "done" | "failed";
 
@@ -80,12 +80,19 @@ export type MontagePreviewResponse = {
 export type MontageManifestResponse = {
   preparationConfig: MontageOrderResponse | null;
   directingInput: { mergedMontageData: Record<string, unknown> } | null;
+  brief?: { story: string; moments: unknown[] } | null;
   editingParams: { commands: unknown[] } | null;
+  musicParams?: { cues: unknown[] } | null;
 };
 
 export type MontageJournalDirectingResponse = {
   text: string;
   usedItemIds: string[];
+};
+
+export type MontageJournalMusicResponse = {
+  text: string;
+  usedSongIds: string[];
 };
 
 export type MontageJournalPreparationResponse = {
@@ -97,6 +104,7 @@ export type MontageJournalPreparationResponse = {
 export type MontageJournalResponse = {
   directing: MontageJournalDirectingResponse | null;
   preparation: MontageJournalPreparationResponse | null;
+  music?: MontageJournalMusicResponse | null;
 };
 
 export type MontageResponse = {
