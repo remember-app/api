@@ -1,7 +1,7 @@
 import type { MontageAdvanceSetting } from "../../types/montage.ts";
 import type { Language } from "./user.ts";
 
-export type MontageStage = "analysis" | "material" | "storyboard" | "music";
+export type MontageStage = "analysis" | "material" | "storyboard" | "music" | "render";
 
 export type MontageStatus = "queued" | "processing" | "done" | "failed";
 

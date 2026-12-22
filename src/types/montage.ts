@@ -32,7 +32,7 @@ export type Montage = {
   error: string | null;
 };
 
-export type MontageStage = "analysis" | "material" | "storyboard" | "music";
+export type MontageStage = "analysis" | "material" | "storyboard" | "music" | "render";
 
 export type MontageManifest = {
   preparationConfig: MontagePreparationStageConfig | null;
