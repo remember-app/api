@@ -59,6 +59,18 @@ export async function getItem(
   return row;
 }
 
+export async function getItems(
+  projectId: ProjectId,
+  itemIds: ProjectItemId[],
+): Promise<ProjectItem[]> {
+  if (itemIds.length === 0) return [];
+  return sql<ItemRow[]>`
+    select ${itemColumns}
+    from project_items pi
+    where pi.project_id = ${projectId} and pi.id = any(${itemIds}::uuid[])
+  `;
+}
+
 export async function getItemByMedia(
   projectId: ProjectId,
   mediaId: MediaId,

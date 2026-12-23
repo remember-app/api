@@ -15,9 +15,10 @@ import type {
   ProjectItemPreviews,
   ProjectMediaItemAIAnalysis,
 } from "../../types/project.ts";
+import type { DeriveStatus } from "../../types/upload.ts";
 import type { UserPublic } from "../../types/user.ts";
 import { accessOf } from "../project/access.ts";
-import { getItem, listItems } from "../project/item/queries.ts";
+import { getItem, getItems, listItems } from "../project/item/queries.ts";
 import { getPublicUsers } from "../user/queries.ts";
 import { type MediaRow, mediaColumns, toMedia } from "./internal.ts";
 
@@ -73,6 +74,7 @@ export type ItemView = {
     small: string | null;
     middle: string | null;
   };
+  derive: DeriveStatus | null;
 };
 
 export type ItemLinkVariant = "large" | "detail" | "playback" | "original";
@@ -107,6 +109,18 @@ export function mediaView(media: MediaItem): MediaView {
   };
 }
 
+async function deriveStatuses(mediaIds: MediaId[]): Promise<Map<MediaId, DeriveStatus>> {
+  if (mediaIds.length === 0) return new Map();
+  const rows = await sql<{ mediaId: MediaId; status: DeriveStatus }[]>`
+    select distinct on (u.media_id) u.media_id as "mediaId", j.status
+    from uploads u
+    join jobs j on j.kind = 'media_derive' and j.ref = u.id
+    where u.media_id = any(${mediaIds})
+    order by u.media_id, j.id desc
+  `;
+  return new Map(rows.map((row) => [row.mediaId, row.status]));
+}
+
 async function itemViews(items: ProjectItem[]): Promise<ItemView[]> {
   const ids = items.flatMap((item) => [
     item.originalId,
@@ -117,6 +131,7 @@ async function itemViews(items: ProjectItem[]): Promise<ItemView[]> {
   const byId = new Map(media.map((file) => [file.id, file]));
   const uploaders = await getPublicUsers([...new Set(items.map((item) => item.uploadedBy))]);
   const byUser = new Map(uploaders.map((user) => [user.id, user]));
+  const derives = await deriveStatuses([...new Set(items.map((item) => item.originalId))]);
   const ttl = config.media.downloadTtlSeconds();
   return Promise.all(
     items.map(async (item) => {
@@ -149,6 +164,7 @@ async function itemViews(items: ProjectItem[]): Promise<ItemView[]> {
           previews,
         },
         links,
+        derive: derives.get(item.originalId) ?? null,
       };
     }),
   );
@@ -175,6 +191,17 @@ export async function itemView(
   if (!item) return undefined;
   const [view] = await itemViews([item]);
   return view;
+}
+
+/** Несколько кадров разом: экран опрашивает те, что ещё обрабатываются, одним запросом. */
+export async function itemsView(
+  projectId: ProjectId,
+  viewerId: UserId,
+  itemIds: ProjectItemId[],
+): Promise<ItemView[] | undefined> {
+  if (!(await accessOf(projectId, viewerId))) return undefined;
+  const items = await getItems(projectId, itemIds);
+  return itemViews(items);
 }
 
 export async function itemLinks(

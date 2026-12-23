@@ -2,7 +2,7 @@ import { sql } from "../../integrations/db/index.ts";
 import { type Cursor, type CursorPage, cursorPage } from "../../pagination.ts";
 import type { MediaId, ProjectId, UploadId, UserId } from "../../types/id.ts";
 import type { MediaKind } from "../../types/mediaItem.ts";
-import type { UploadFailure, UploadFile, UploadStatus } from "../../types/upload.ts";
+import type { DeriveStatus, UploadFailure, UploadFile, UploadStatus } from "../../types/upload.ts";
 import { avatarUrls } from "../avatar/queries.ts";
 import { accessOf } from "../project/access.ts";
 
@@ -15,7 +15,7 @@ export type UploadView = {
   createdAt: Date;
   failure: UploadFailure | null;
   mediaId: MediaId | null;
-  derive: "queued" | "running" | "done" | "failed" | null;
+  derive: DeriveStatus | null;
   uploader: {
     id: UserId;
     username: string | null;
@@ -56,6 +56,17 @@ const afterClause = (after: Cursor | null) => sql`
   )
 `;
 
+// Одна загрузка может обрабатываться повторно (например, после «оставить дубль»):
+// берём последнюю задачу, иначе строка загрузки задваивается.
+const latestDerive = sql`
+  left join lateral (
+    select status from jobs
+    where kind = 'media_derive' and ref = u.id
+    order by id desc
+    limit 1
+  ) j on true
+`;
+
 export async function listUploads(
   projectId: ProjectId,
   viewerId: UserId,
@@ -69,7 +80,7 @@ export async function listUploads(
         select ${viewColumns}
         from uploads u
         join users pu on pu.id = u.uploaded_by
-        left join jobs j on j.kind = 'media_derive' and j.ref = u.id
+        ${latestDerive}
         where u.project_id = ${projectId} and u.uploaded_by = ${onlyUser}
         ${afterClause(after)}
         order by date_trunc('milliseconds', u.created_at) desc, u.id desc
@@ -79,7 +90,7 @@ export async function listUploads(
         select ${viewColumns}
         from uploads u
         join users pu on pu.id = u.uploaded_by
-        left join jobs j on j.kind = 'media_derive' and j.ref = u.id
+        ${latestDerive}
         where u.project_id = ${projectId}
         ${afterClause(after)}
         order by date_trunc('milliseconds', u.created_at) desc, u.id desc

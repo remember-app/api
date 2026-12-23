@@ -1,12 +1,18 @@
 import type { FastifyInstance } from "fastify";
 import { deleteObjects } from "../../integrations/storage/s3.ts";
 import { cursorQuerySchema, decodeCursor, limitOf } from "../../pagination.ts";
-import { type MediaPatch, removeMedia, updateMedia } from "../../services/media/commands.ts";
+import {
+  type MediaPatch,
+  removeMedia,
+  retryItemDerive,
+  updateMedia,
+} from "../../services/media/commands.ts";
 import {
   galleryPage,
   type ItemLinkRequest,
   type ItemLinkVariant,
   itemLinks,
+  itemsView,
   itemView,
   mediaView,
 } from "../../services/media/queries.ts";
@@ -62,6 +68,23 @@ const linksBody = {
 } as const;
 
 type LinksBody = { items: { itemId: string; variant: ItemLinkVariant }[] };
+
+const viewsBody = {
+  type: "object",
+  required: ["itemIds"],
+  additionalProperties: false,
+  properties: {
+    itemIds: {
+      type: "array",
+      minItems: 1,
+      maxItems: 1000,
+      uniqueItems: true,
+      items: { type: "string" },
+    },
+  },
+} as const;
+
+type ViewsBody = { itemIds: string[] };
 
 export function mediaRoutes(app: FastifyInstance) {
   app.get<{ Params: ProjectParams; Querystring: { limit?: number; cursor?: string } }>(
@@ -187,6 +210,48 @@ export function mediaRoutes(app: FastifyInstance) {
           : fail(reply, 404, "not_found");
       }
       return itemView(projectId, itemId, request.authenticated!.user.id);
+    },
+  );
+
+  app.post<{ Params: ProjectParams; Body: ViewsBody }>(
+    "/projects/:projectId/items/views",
+    { schema: { body: viewsBody }, preHandler: app.authenticate },
+    async (request, reply) => {
+      const projectId = request.params.projectId;
+      if (!uuidPattern.test(projectId)) return fail(reply, 404, "not_found");
+      if (request.body.itemIds.some((id) => !uuidPattern.test(id))) {
+        return fail(reply, 400, "bad_request");
+      }
+      const items = await itemsView(
+        projectId as ProjectId,
+        request.authenticated!.user.id,
+        request.body.itemIds as ProjectItemId[],
+      );
+      if (!items) return fail(reply, 404, "not_found");
+      return { items };
+    },
+  );
+
+  app.post<{ Params: ItemParams }>(
+    "/projects/:projectId/items/:itemId/derive",
+    { preHandler: app.authenticate },
+    async (request, reply) => {
+      const projectId = request.params.projectId;
+      const itemId = request.params.itemId;
+      if (!uuidPattern.test(projectId) || !uuidPattern.test(itemId)) {
+        return fail(reply, 404, "not_found");
+      }
+      const result = await retryItemDerive(
+        projectId as ProjectId,
+        itemId as ProjectItemId,
+        request.authenticated!.user.id,
+      );
+      if ("denial" in result) {
+        return result.denial === "forbidden"
+          ? fail(reply, 403, "forbidden")
+          : fail(reply, 404, "not_found");
+      }
+      return result;
     },
   );
 }

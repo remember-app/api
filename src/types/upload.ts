@@ -28,3 +28,5 @@ export type UploadFailure = {
 export type UploadKind = Upload["kind"];
 
 export type UploadStatus = "pending" | "uploading" | "completed" | "failed" | "duplicate";
+
+export type DeriveStatus = "queued" | "running" | "done" | "failed";

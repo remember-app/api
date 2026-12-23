@@ -1,5 +1,6 @@
 import type { ProjectItemPreviewSizes } from "../../types/project.ts";
 import type { CursorPageResponse } from "./common.ts";
+import type { DeriveStatus } from "./upload.ts";
 import type { PublicUserResponse } from "./user.ts";
 
 export type MediaKind = "photo" | "video" | "audio";
@@ -68,9 +69,18 @@ export type ItemResponse = {
     small: string | null;
     middle: string | null;
   };
+  derive: DeriveStatus | null;
 };
 
 export type GalleryPageResponse = CursorPageResponse<ItemResponse>;
+
+export type ItemViewsRequest = {
+  itemIds: string[];
+};
+
+export type ItemViewsResponse = {
+  items: ItemResponse[];
+};
 
 export type ItemLinkVariant = "large" | "detail" | "playback" | "original";
 

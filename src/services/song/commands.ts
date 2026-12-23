@@ -1,10 +1,11 @@
 import { type Db, sql } from "../../integrations/db/index.ts";
-import type { MediaId, ProjectId, SongId, UserId } from "../../types/id.ts";
+import type { MediaId, ProjectId, SongId, UploadId, UserId } from "../../types/id.ts";
 import type { Song } from "../../types/song.ts";
 import { adjustProjectStorage, adjustUserStorage } from "../consumable/commands.ts";
 import { deleteMediaRows } from "../media/commands.ts";
 import { getMedia } from "../media/queries.ts";
 import { accessOf, isAdmin } from "../project/access.ts";
+import { enqueue } from "../queue/commands.ts";
 import { songColumns } from "./internal.ts";
 import { getSong } from "./queries.ts";
 
@@ -31,13 +32,13 @@ async function coverAllowed(id: MediaId | null | undefined): Promise<boolean> {
   return cover?.kind === "photo";
 }
 
-async function ownedOwnMedia(mediaId: MediaId, viewerId: UserId): Promise<boolean> {
-  const [owned] = await sql<{ one: number }[]>`
-    select 1 as one from uploads
+async function ownedOwnUpload(mediaId: MediaId, viewerId: UserId): Promise<UploadId | undefined> {
+  const [owned] = await sql<{ id: UploadId }[]>`
+    select id from uploads
     where media_id = ${mediaId} and project_id is null and uploaded_by = ${viewerId}
     limit 1
   `;
-  return owned !== undefined;
+  return owned?.id;
 }
 
 type InsertedSong = Omit<Song, "duration">;
@@ -98,12 +99,18 @@ export async function createOwnSong(
 ): Promise<{ song: Song } | SongDenial> {
   const media = await getMedia(input.originalId);
   if (!media || media.kind !== "audio") return { denial: "bad_request" };
-  if (!(await ownedOwnMedia(media.id, viewerId))) return { denial: "bad_request" };
+  const uploadId = await ownedOwnUpload(media.id, viewerId);
+  if (!uploadId) return { denial: "bad_request" };
   if (!(await coverAllowed(input.coverId)) || !(await coverAllowed(input.previewCoverId))) {
     return { denial: "bad_request" };
   }
-  const row = await insertSong(sql, viewerId, { ...input, originalId: media.id });
-  const song = await getSong(row.id);
+  const songId = await sql.begin(async (tx) => {
+    const row = await insertSong(tx, viewerId, { ...input, originalId: media.id });
+    // Первая обработка загрузки прошла до появления песни и не нашла владельца.
+    await enqueue("media_derive", uploadId, tx);
+    return row.id;
+  });
+  const song = await getSong(songId);
   if (!song) throw new Error("song disappeared after insert");
   return { song };
 }

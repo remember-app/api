@@ -1,9 +1,11 @@
 import { type Db, sql } from "../../integrations/db/index.ts";
-import type { MediaId, ProjectId, UserId } from "../../types/id.ts";
+import type { MediaId, ProjectId, ProjectItemId, UploadId, UserId } from "../../types/id.ts";
 import type { MediaFormat, MediaItem, MediaKind, MediaMeta } from "../../types/mediaItem.ts";
+import type { DeriveStatus } from "../../types/upload.ts";
 import { adjustProjectStorage } from "../consumable/commands.ts";
-import { accessOf, isAdmin } from "../project/access.ts";
-import { getItemByMedia } from "../project/item/queries.ts";
+import { accessOf, canContribute, isAdmin } from "../project/access.ts";
+import { getItem, getItemByMedia } from "../project/item/queries.ts";
+import { enqueue } from "../queue/commands.ts";
 import { type MediaRow, mediaColumns, toMedia } from "./internal.ts";
 import { getMedia } from "./queries.ts";
 
@@ -145,4 +147,37 @@ export async function removeMedia(
     return deleteMediaRows(mediaIds, tx);
   });
   return { keys };
+}
+
+export type DeriveRetryResult = { derive: DeriveStatus } | MediaDenial;
+
+export async function retryItemDerive(
+  projectId: ProjectId,
+  itemId: ProjectItemId,
+  viewerId: UserId,
+): Promise<DeriveRetryResult> {
+  const access = await accessOf(projectId, viewerId);
+  if (!access) return { denial: "not_found" };
+  if (!canContribute(access)) return { denial: "forbidden" };
+  const item = await getItem(projectId, itemId);
+  if (!item) return { denial: "not_found" };
+  const [upload] = await sql<{ id: UploadId }[]>`
+    select id from uploads
+    where project_id = ${projectId} and media_id = ${item.originalId}
+    order by created_at desc
+    limit 1
+  `;
+  if (!upload) return { denial: "not_found" };
+  const [latest] = await sql<{ status: DeriveStatus }[]>`
+    select status from jobs
+    where kind = 'media_derive' and ref = ${upload.id}
+    order by id desc
+    limit 1
+  `;
+  if (latest?.status === "done") return { derive: "done" };
+  if (latest?.status === "queued" || latest?.status === "running") {
+    return { derive: latest.status };
+  }
+  await enqueue("media_derive", upload.id);
+  return { derive: "queued" };
 }
