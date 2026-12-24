@@ -10,7 +10,7 @@ export function buildApp(options: FastifyServerOptions = {}) {
     ...options,
   });
 
-  app.get("/health", () => ({ status: "ok" }));
+  app.get("/health", () => ({ status: "ok", version: config.server.version() }));
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const status = error.statusCode ?? 500;

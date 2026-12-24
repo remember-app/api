@@ -1,3 +1,16 @@
+import { readFileSync } from "node:fs";
+
+const packageVersion = (() => {
+  try {
+    const parsed = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ) as { version?: string };
+    return parsed.version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+})();
+
 export const env = (name: string) => process.env[name]?.trim() || undefined;
 
 export const flag = (name: string) => ["1", "true"].includes(env(name)?.toLowerCase() ?? "");
@@ -13,6 +26,7 @@ export const config = {
     isTest: () => env("NODE_ENV") === "test",
     isProduction: () => (env("NODE_ENV") ?? "").toLowerCase().startsWith("prod"),
     trustProxy: () => flag("TRUST_PROXY"),
+    version: () => packageVersion,
   },
 
   rate: {
