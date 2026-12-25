@@ -113,6 +113,14 @@ export async function deleteAccount(userId: UserId): Promise<DeleteAccountResult
   `;
   multiparts.push(...pending);
 
+  const held = await sql<{ key: string }[]>`
+    select storage_key as "key" from uploads
+    where uploaded_by = ${userId}
+      and status = 'failed'
+      and failure->>'code' = 'insufficient_storage'
+  `;
+  for (const row of held) keys.add(row.key);
+
   const media = await sql<{ id: MediaId; key: string }[]>`
     select id, storage_key as "key" from media_items
     where id in (select media_id from uploads where uploaded_by = ${userId} and media_id is not null)

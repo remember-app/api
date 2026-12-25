@@ -62,18 +62,28 @@ export async function createUpload(key: string, contentType: string): Promise<st
   if (!uploadId) throw new Error(`storage started an upload without an id: ${body}`);
   return uploadId;
 }
+export function partUrlsRange(
+  key: string,
+  uploadId: string,
+  from: number,
+  to: number,
+  ttlSeconds: number,
+): Promise<string[]> {
+  const signer = store();
+  return Promise.all(
+    Array.from({ length: to - from + 1 }, (_, index) =>
+      signer.link("PUT", key, ttlSeconds, { partNumber: String(from + index), uploadId }),
+    ),
+  );
+}
+
 export function partUrls(
   key: string,
   uploadId: string,
   count: number,
   ttlSeconds: number,
 ): Promise<string[]> {
-  const signer = store();
-  return Promise.all(
-    Array.from({ length: count }, (_, index) =>
-      signer.link("PUT", key, ttlSeconds, { partNumber: String(index + 1), uploadId }),
-    ),
-  );
+  return count > 0 ? partUrlsRange(key, uploadId, 1, count, ttlSeconds) : Promise.resolve([]);
 }
 export async function completeUpload(key: string, uploadId: string, parts: UploadedPart[]) {
   const xml = [...parts]

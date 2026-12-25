@@ -7,6 +7,7 @@ import {
   completeMediaUpload,
   resumeUpload,
   startUpload,
+  uploadPartUrls,
 } from "../../services/upload/commands.ts";
 import { listUploads } from "../../services/upload/queries.ts";
 import type { ProjectId, UploadId, UserId } from "../../types/id.ts";
@@ -20,13 +21,15 @@ type UploadParams = { projectId?: string; uploadId: string };
 
 type StartBody = {
   kind: "photo" | "video" | "audio";
-  sizeBytes: number;
+  sizeBytes?: number;
   fileName: string;
   capturedAt?: string | null;
   durationSeconds?: number | null;
 };
 
 type CompleteBody = { parts: { part_number: number; etag: string }[] };
+
+type PartUrlsBody = { from: number; to: number };
 
 function projectOf(params: { projectId?: string }): ProjectId | null | undefined {
   if (params.projectId === undefined) return null;
@@ -35,7 +38,7 @@ function projectOf(params: { projectId?: string }): ProjectId | null | undefined
 
 const startBody = {
   type: "object",
-  required: ["kind", "sizeBytes", "fileName"],
+  required: ["kind", "fileName"],
   additionalProperties: false,
   properties: {
     kind: { type: "string", enum: ["photo", "video", "audio"] },
@@ -135,9 +138,6 @@ export function uploadRoutes(app: FastifyInstance) {
       if (result.denial === "forbidden") return fail(reply, 403, "forbidden");
       if (result.denial === "not_found") return fail(reply, 404, "not_found");
       if (result.denial === "too_large") return fail(reply, 413, "capacity_exceeded");
-      if (result.denial === "insufficient_storage") {
-        return fail(reply, 409, "capacity_exceeded");
-      }
       if (result.denial === "unsupported_format") return fail(reply, 400, "bad_request");
       if (result.denial === "storage_unavailable") {
         return fail(reply, 503, "storage_unavailable");
@@ -177,6 +177,47 @@ export function uploadRoutes(app: FastifyInstance) {
   );
   app.get<{ Params: UploadParams }>("/uploads/:uploadId", resumeOptions, resume);
 
+  const parts = async (
+    request: FastifyRequest<{ Params: UploadParams; Body: PartUrlsBody }>,
+    reply: FastifyReply,
+  ) => {
+    const uploadId = request.params.uploadId;
+    if (!uuidPattern.test(uploadId)) return fail(reply, 404, "not_found");
+    const projectId = projectOf(request.params);
+    if (projectId === undefined) return fail(reply, 404, "not_found");
+    const { from, to } = request.body;
+    if (to < from || to - from + 1 > 100) return fail(reply, 400, "bad_request");
+    const urls = await uploadPartUrls(
+      uploadId as UploadId,
+      projectId,
+      request.authenticated!.user.id,
+      { from, to },
+    );
+    if (!urls) return fail(reply, 404, "not_found");
+    return { parts: urls };
+  };
+
+  const partsBody = {
+    type: "object",
+    required: ["from", "to"],
+    additionalProperties: false,
+    properties: {
+      from: { type: "integer", minimum: 1 },
+      to: { type: "integer", minimum: 1 },
+    },
+  } as const;
+  const partsOptions = { schema: { body: partsBody }, preHandler: app.authenticate };
+  app.post<{ Params: UploadParams; Body: PartUrlsBody }>(
+    "/projects/:projectId/uploads/:uploadId/parts",
+    partsOptions,
+    parts,
+  );
+  app.post<{ Params: UploadParams; Body: PartUrlsBody }>(
+    "/uploads/:uploadId/parts",
+    partsOptions,
+    parts,
+  );
+
   const complete = async (
     request: FastifyRequest<{ Params: UploadParams; Body: CompleteBody }>,
     reply: FastifyReply,
@@ -195,7 +236,11 @@ export function uploadRoutes(app: FastifyInstance) {
       if (result.denial === "forbidden") return fail(reply, 403, "forbidden");
       if (result.denial === "too_large") return fail(reply, 413, "capacity_exceeded");
       if (result.denial === "insufficient_storage") {
-        return fail(reply, 409, "capacity_exceeded");
+        return fail(reply, 409, "capacity_exceeded", {
+          reason: "storage",
+          needed: result.needed,
+          free: result.free,
+        });
       }
       if (result.denial === "storage_error") {
         return fail(reply, 502, "storage_unavailable");

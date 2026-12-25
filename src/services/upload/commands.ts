@@ -8,6 +8,7 @@ import {
   deleteObjects,
   headSize,
   partUrls,
+  partUrlsRange,
   storageConfigured,
 } from "../../integrations/storage/s3.ts";
 import type { MediaId, ProjectId, ProjectItemId, UploadId, UserId } from "../../types/id.ts";
@@ -112,7 +113,8 @@ export type StartUpload = {
   projectId: ProjectId | null;
   userId: UserId;
   kind: MediaKind;
-  sizeBytes: number;
+  /** Размер известен, если файл уже лежит на устройстве; при потоковой загрузке узнаём его в конце. */
+  sizeBytes?: number;
   fileName: string;
   /** Дата съёмки, как её знает устройство: ею кадр живёт, пока файл не расскажет свою. */
   capturedAt?: string | null;
@@ -129,13 +131,12 @@ export type StartResult =
         | "storage_unavailable"
         | "too_large"
         | "too_many_files"
-        | "insufficient_storage"
         | "unsupported_format";
     };
 
 async function plan(row: UploadRow, multipartId: string): Promise<UploadPlan> {
   const partBytes = config.media.partBytes();
-  const count = Math.ceil(row.file.bytes / partBytes);
+  const count = row.file.bytes > 0 ? Math.ceil(row.file.bytes / partBytes) : 0;
   const parts = await partUrls(row.storageKey, multipartId, count, config.media.uploadTtlSeconds());
   return { id: row.id, path: row.storageKey, partBytes, parts };
 }
@@ -144,32 +145,26 @@ export async function startUpload(input: StartUpload): Promise<StartResult> {
   const allowed = await mayUpload(input.projectId, input.userId);
   if (allowed !== "ok") return { denial: allowed };
   if (!storageConfigured()) return { denial: "storage_unavailable" };
-  if (input.sizeBytes > config.media.maxFileBytes()) return { denial: "too_large" };
+  if (input.sizeBytes !== undefined && input.sizeBytes > config.media.maxFileBytes()) {
+    return { denial: "too_large" };
+  }
   const format = formatOf(input.kind, input.fileName);
   if (!format) return { denial: "unsupported_format" };
+  const bytes = input.sizeBytes ?? 0;
   if (input.projectId !== null) {
     const [open] = await sql<{ count: number }[]>`
       select count(*)::int as count from uploads
-      where project_id = ${input.projectId} and status in ('pending', 'uploading')
+      where project_id = ${input.projectId}
+        and (
+          status in ('pending', 'uploading')
+          or (status = 'failed' and failure->>'code' = 'insufficient_storage')
+        )
     `;
     if (
       (await countItems(input.projectId)) + (open?.count ?? 0) >=
       config.media.projectMaxFiles()
     ) {
       return { denial: "too_many_files" };
-    }
-    const [space] = await sql<{ available: string }[]>`
-      select storage_bytes - storage_used as available from projects where id = ${input.projectId}
-    `;
-    if (!space || Number(space.available) < input.sizeBytes) {
-      return { denial: "insufficient_storage" };
-    }
-  } else {
-    const [space] = await sql<{ available: string }[]>`
-      select storage_bytes - storage_used as available from users where id = ${input.userId}
-    `;
-    if (!space || Number(space.available) < input.sizeBytes) {
-      return { denial: "insufficient_storage" };
     }
   }
   const id = randomUUID() as UploadId;
@@ -181,7 +176,7 @@ export async function startUpload(input: StartUpload): Promise<StartResult> {
       ${sql.json({
         name: input.fileName,
         format,
-        bytes: input.sizeBytes,
+        bytes,
         capturedAt: input.capturedAt ?? null,
         durationSeconds: input.durationSeconds ?? null,
       })}
@@ -195,6 +190,35 @@ export async function startUpload(input: StartUpload): Promise<StartResult> {
   const [row] = await sql<UploadRow[]>`select ${columns} from uploads where id = ${id}`;
   if (!row) throw new Error("upload insert returned no row");
   return { plan: await plan(row, multipartId) };
+}
+
+export type PartUrlRange = { from: number; to: number };
+
+/** Ссылки на части по требованию: при потоковой загрузке число частей заранее неизвестно. */
+export async function uploadPartUrls(
+  id: UploadId,
+  projectId: ProjectId | null,
+  userId: UserId,
+  range: PartUrlRange,
+): Promise<string[] | undefined> {
+  const allowed = await mayUpload(projectId, userId);
+  if (allowed !== "ok") return undefined;
+  const row = await ownedUpload(id, projectId, userId);
+  if (!row || !row.multipartId || (row.status !== "uploading" && row.status !== "pending")) {
+    return undefined;
+  }
+  const partBytes = config.media.partBytes();
+  if (range.from < 1 || range.to < range.from || range.to - range.from + 1 > 100) {
+    return undefined;
+  }
+  if (row.file.bytes > 0 && range.to > Math.ceil(row.file.bytes / partBytes)) return undefined;
+  return partUrlsRange(
+    row.storageKey,
+    row.multipartId,
+    range.from,
+    range.to,
+    config.media.uploadTtlSeconds(),
+  );
 }
 
 export async function resumeUpload(
@@ -226,19 +250,37 @@ export type CompleteUpload = {
 
 export type CompleteResult =
   | { media: MediaItem; itemId: ProjectItemId | null }
-  | {
-      denial: "not_found" | "forbidden" | "storage_error" | "too_large" | "insufficient_storage";
-    };
+  | { denial: "not_found" | "forbidden" | "storage_error" | "too_large" }
+  | { denial: "insufficient_storage"; needed: number; free: number };
+
+async function availableStorage(row: UploadRow): Promise<number> {
+  if (row.projectId === null) {
+    const [space] = await sql<{ available: string }[]>`
+      select storage_bytes - storage_used as available from users where id = ${row.uploadedBy}
+    `;
+    return Number(space?.available ?? 0);
+  }
+  const [space] = await sql<{ available: string }[]>`
+    select storage_bytes - storage_used as available from projects where id = ${row.projectId}
+  `;
+  return Number(space?.available ?? 0);
+}
 
 export async function completeMediaUpload(input: CompleteUpload): Promise<CompleteResult> {
   const allowed = await mayUpload(input.projectId, input.userId);
   if (allowed !== "ok") return { denial: allowed };
   const row = await ownedUpload(input.id, input.projectId, input.userId);
-  if (!row || row.status !== "uploading" || !row.multipartId) {
+  if (!row) return { denial: "not_found" };
+  const retryStorage = row.status === "failed" && row.failure?.code === "insufficient_storage";
+  if (!(row.status === "uploading" && row.multipartId) && !retryStorage) {
     return { denial: "not_found" };
   }
-  await completeUpload(row.storageKey, row.multipartId, input.parts);
-  const bytes = await headSize(row.storageKey);
+  let bytes = await headSize(row.storageKey);
+  if (bytes === null) {
+    if (!row.multipartId || retryStorage) return { denial: "storage_error" };
+    await completeUpload(row.storageKey, row.multipartId, input.parts);
+    bytes = await headSize(row.storageKey);
+  }
   if (bytes === null) return { denial: "storage_error" };
   if (bytes > config.media.maxFileBytes()) {
     await deleteObjects([row.storageKey]);
@@ -267,7 +309,11 @@ export async function completeMediaUpload(input: CompleteUpload): Promise<Comple
       );
       await tx`
         update uploads
-        set status = 'completed', failure = null, media_id = ${media.id}, updated_at = now()
+        set status = 'completed',
+            failure = null,
+            media_id = ${media.id},
+            file = jsonb_set(file, '{bytes}', to_jsonb(${bytes}::bigint)),
+            updated_at = now()
         where id = ${row.id}
       `;
       let itemId: ProjectItemId | null = null;
@@ -284,9 +330,9 @@ export async function completeMediaUpload(input: CompleteUpload): Promise<Comple
     });
   } catch (error) {
     if (error instanceof StorageFullError) {
-      await deleteObjects([row.storageKey]);
-      await markFailed(row.id, "capacity_exceeded", "project storage is exhausted");
-      return { denial: "insufficient_storage" };
+      const free = await availableStorage(row);
+      await markFailed(row.id, "insufficient_storage", "storage is exhausted");
+      return { denial: "insufficient_storage", needed: bytes, free };
     }
     throw error;
   }
@@ -353,7 +399,11 @@ export async function cancelUpload(
   if (allowed !== "ok") return allowed;
   const row = await ownedUpload(id, projectId, userId);
   if (!row) return "not_found";
-  if (row.multipartId) await abortUploads([{ key: row.storageKey, uploadId: row.multipartId }]);
+  if (row.status === "failed" && row.failure?.code === "insufficient_storage") {
+    await deleteObjects([row.storageKey]);
+  } else if (row.multipartId) {
+    await abortUploads([{ key: row.storageKey, uploadId: row.multipartId }]);
+  }
   if (purge) {
     await sql`delete from uploads where id = ${id}`;
   } else {

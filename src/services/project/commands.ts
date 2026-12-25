@@ -175,6 +175,13 @@ export async function deleteProject(
       from uploads
       where project_id = ${id} and status in ('pending', 'uploading')
     `;
+    const held = await tx<{ storageKey: string }[]>`
+      select storage_key as "storageKey"
+      from uploads
+      where project_id = ${id}
+        and status = 'failed'
+        and failure->>'code' = 'insufficient_storage'
+    `;
     const montageIds = await tx<{ id: MontageId }[]>`
       select id from montages where project_id = ${id}
     `;
@@ -197,7 +204,11 @@ export async function deleteProject(
     );
     if (refs.length > 0) await tx`delete from jobs where ref = any(${refs})`;
     return {
-      storageKeys: [...keys, ...pending.map((row) => row.storageKey)],
+      storageKeys: [
+        ...keys,
+        ...pending.map((row) => row.storageKey),
+        ...held.map((row) => row.storageKey),
+      ],
       multiparts: pending.flatMap((row) =>
         row.multipartId === null ? [] : [{ key: row.storageKey, uploadId: row.multipartId }],
       ),
