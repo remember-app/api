@@ -132,7 +132,7 @@ export async function homeCards(
       join users u on u.id = earliest.user_id
       left join media_items avatar on avatar.id = u.profile_media_id
     ) faces on true
-    order by pm.joined_at, p.id
+    order by p.event_start, p.id
     limit ${limit + 1} offset ${offset}
   `;
   const ttl = config.media.downloadTtlSeconds();
