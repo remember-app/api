@@ -103,10 +103,16 @@ export type MontageJournalPreparationResponse = {
   resolved: MontageAdvanceSetting;
 };
 
+export type MontageStageTimingResponse = {
+  startedAt: string;
+  finishedAt?: string | null;
+};
+
 export type MontageJournalResponse = {
   directing: MontageJournalDirectingResponse | null;
   preparation: MontageJournalPreparationResponse | null;
   music?: MontageJournalMusicResponse | null;
+  timing?: Partial<Record<MontageStage, MontageStageTimingResponse>>;
 };
 
 export type MontageResponse = {

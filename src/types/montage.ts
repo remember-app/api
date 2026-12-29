@@ -49,10 +49,16 @@ export type MontageJournalPreparation = {
   resolved: MontageAdvanceSetting;
 };
 
+export type MontageStageTiming = {
+  startedAt: string;
+  finishedAt?: string | null;
+};
+
 export type MontageJournal = {
   directing: MontageJournalDirecting | null;
   preparation: MontageJournalPreparation | null;
   music?: MontageJournalMusic | null;
+  timing?: Partial<Record<MontageStage, MontageStageTiming>>;
 };
 
 export type MontageJournalDirecting = {
