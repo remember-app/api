@@ -13,7 +13,7 @@ import { aiModel, billing } from "../settings/settings.ts";
 class InsufficientFundsError extends Error {}
 
 export type AnalyzeResult =
-  | { queued: number; quote: number }
+  | { queued: number; estimate: number; maximum: number }
   | { denial: "not_found" | "forbidden" | "insufficient" };
 
 export type AnalysisJobStatus = "queued" | "running" | "done" | "failed";
@@ -92,9 +92,11 @@ export async function previewAnalysis(
   const pricing = await modelPrice(await aiModel());
   const rates = await billing();
   const fresh = await freshMedia(projectId, itemIds, sql, force);
+  const amounts = analysisQuote(fresh, pricing, rates.markup);
   return {
     queued: fresh.length,
-    quote: analysisQuote(fresh, pricing, rates.markup),
+    estimate: amounts.estimate,
+    maximum: amounts.maximum,
   };
 }
 
@@ -110,38 +112,49 @@ export async function analyzeItems(
   const pricing = await modelPrice(await aiModel());
   const rates = await billing();
   try {
-    return await sql.begin(async (tx): Promise<{ queued: number; quote: number }> => {
-      await tx`select pg_advisory_xact_lock(hashtext(${projectId}::text))`;
-      const fresh = await freshMedia(projectId, itemIds, tx, force);
-      if (force) {
-        for (const candidate of fresh) {
-          await tx`
+    return await sql.begin(
+      async (tx): Promise<{ queued: number; estimate: number; maximum: number }> => {
+        await tx`select pg_advisory_xact_lock(hashtext(${projectId}::text))`;
+        const fresh = await freshMedia(projectId, itemIds, tx, force);
+        if (force) {
+          for (const candidate of fresh) {
+            await tx`
             update project_items
             set analysis = null
             where project_id = ${projectId} and original_id = ${candidate.mediaId}
           `;
+          }
         }
-      }
-      let quote = 0;
-      for (const candidate of fresh) {
-        const jobId = await enqueue("media_analysis", candidate.mediaId, tx, null, candidate.level);
-        const one = analysisQuote([candidate], pricing, rates.markup);
-        const held = await holdFunds(tx, { payFrom: "user", projectId, userId }, one);
-        if (!held) throw new InsufficientFundsError();
-        await createCharge(tx, {
-          jobId,
-          jobs: [jobId],
-          projectId,
-          userId,
-          kind: "analysis",
-          payFrom: "user",
-          quote: one,
-          markup: rates.markup,
-        });
-        quote += one;
-      }
-      return { queued: fresh.length, quote };
-    });
+        let estimate = 0;
+        let maximum = 0;
+        for (const candidate of fresh) {
+          const jobId = await enqueue(
+            "media_analysis",
+            candidate.mediaId,
+            tx,
+            null,
+            candidate.level,
+          );
+          const one = analysisQuote([candidate], pricing, rates.markup);
+          const held = await holdFunds(tx, { payFrom: "user", projectId, userId }, one.maximum);
+          if (!held) throw new InsufficientFundsError();
+          await createCharge(tx, {
+            jobId,
+            jobs: [jobId],
+            projectId,
+            userId,
+            kind: "analysis",
+            payFrom: "user",
+            estimate: one.estimate,
+            maximum: one.maximum,
+            markup: rates.markup,
+          });
+          estimate += one.estimate;
+          maximum += one.maximum;
+        }
+        return { queued: fresh.length, estimate, maximum };
+      },
+    );
   } catch (error) {
     if (error instanceof InsufficientFundsError) return { denial: "insufficient" };
     throw error;

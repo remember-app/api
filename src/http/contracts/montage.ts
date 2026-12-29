@@ -64,16 +64,18 @@ export type MontagePreferencesResponse = {
 };
 
 export type MontageChargeResponse = {
-  quote: number;
+  estimate: number;
+  maximum: number;
   actual: number | null;
   status: "quoted" | "charged" | "cancelled";
 };
 
 export type MontagePreviewResponse = {
   problems: string[];
-  quote: number;
+  estimate: number;
+  maximum: number;
   maxSeconds: number;
-  levelMaxShots: Record<MontageLevel, number>;
+  maxFiles: number;
   generationQuote: number;
 };
 

@@ -69,8 +69,8 @@ export async function generateSong(
 
   const price = await musicPrice();
   const rates = await billing();
-  const quote = generationQuote(price, rates.markup);
-  const estimate = input.seconds * BYTES_PER_SECOND;
+  const amounts = generationQuote(price, rates.markup);
+  const storageEstimate = input.seconds * BYTES_PER_SECOND;
 
   try {
     return await sql.begin(async (tx) => {
@@ -79,8 +79,8 @@ export async function generateSong(
         from projects where id = ${projectId}
       `;
       if (!project) return { denial: "not_found" } as const;
-      if (Number(project.free) < estimate) {
-        throw new StorageFullError(estimate, Number(project.free));
+      if (Number(project.free) < storageEstimate) {
+        throw new StorageFullError(storageEstimate, Number(project.free));
       }
 
       const mediaId = randomUUID() as MediaId;
@@ -121,7 +121,7 @@ export async function generateSong(
       const held = await holdFunds(
         tx,
         { payFrom: input.payFrom, projectId, userId: viewerId },
-        quote,
+        amounts.maximum,
       );
       if (!held) throw new InsufficientFundsError();
       await createCharge(tx, {
@@ -131,7 +131,8 @@ export async function generateSong(
         userId: viewerId,
         kind: "generation",
         payFrom: input.payFrom,
-        quote,
+        estimate: amounts.estimate,
+        maximum: amounts.maximum,
         markup: rates.markup,
       });
 
@@ -143,7 +144,12 @@ export async function generateSong(
       if (!song) throw new Error("the generated song disappeared");
       return {
         song,
-        charge: { quote, actual: null, status: "quoted" as const },
+        charge: {
+          estimate: amounts.estimate,
+          maximum: amounts.maximum,
+          actual: null,
+          status: "quoted" as const,
+        },
         jobId,
       };
     });

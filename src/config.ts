@@ -104,6 +104,7 @@ export const config = {
   },
 
   montage: {
+    maxFiles: () => positive("MONTAGE_MAX_FILES", 500),
     targetSeconds: () => positive("MONTAGE_TARGET_SECONDS", 60),
     viewerWindowSeconds: () => positive("MONTAGE_VIEWER_WINDOW_SECONDS", 20),
   },

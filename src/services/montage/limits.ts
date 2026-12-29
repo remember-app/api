@@ -10,11 +10,22 @@ export type MontageLimitItem = {
 };
 
 // Keep in sync with projects/montage/src/harness/policies.py.
-export const LEVEL_MAX_SHOTS: Record<MontageLevel, number> = {
-  low: 60,
-  medium: 150,
-  high: 400,
+export const MONTAGE_BASE_TURNS: Record<MontageLevel, number> = {
+  low: 10,
+  medium: 20,
+  high: 40,
 };
+
+export const MONTAGE_FILES_PER_EXTRA_TURN: Record<MontageLevel, number> = {
+  low: 20,
+  medium: 15,
+  high: 10,
+};
+
+export function montageTurns(level: MontageLevel, files: number): number {
+  const extra = Math.ceil(Math.max(0, files) / MONTAGE_FILES_PER_EXTRA_TURN[level]);
+  return MONTAGE_BASE_TURNS[level] + (files > 0 ? extra : 0);
+}
 
 const DEFAULT_PHOTO_MAX_MS = 6000;
 const DEFAULT_VIDEO_MAX_MS = 10_000;
@@ -86,10 +97,6 @@ export function duplicateGroups(items: readonly MontageLimitItem[]): Map<string,
     for (const itemId of members) result.set(itemId, label);
   }
   return result;
-}
-
-export function maxShotsFor(level: MontageLevel): number {
-  return LEVEL_MAX_SHOTS[level];
 }
 
 export function maxMontageSeconds(

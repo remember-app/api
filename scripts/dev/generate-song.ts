@@ -33,7 +33,7 @@ async function main(): Promise<void> {
   if ("denial" in result) throw new Error(`generation refused: ${JSON.stringify(result)}`);
 
   console.log(
-    `song ${result.song.id}, job ${result.jobId}, ${seconds}s, quote ${result.charge.quote}`,
+    `song ${result.song.id}, job ${result.jobId}, ${seconds}s, estimate ${result.charge.estimate}, maximum ${result.charge.maximum}`,
   );
 
   const deadline = Date.now() + 10 * 60 * 1000;

@@ -4,7 +4,8 @@ import type { MontageId, ProjectId, UserId } from "../../types/id.ts";
 export type ChargeKind = "montage" | "analysis" | "generation";
 
 export type ChargeView = {
-  quote: number;
+  estimate: number;
+  maximum: number;
   actual: number | null;
   status: "quoted" | "charged" | "cancelled";
 };
@@ -16,26 +17,34 @@ export type NewCharge = {
   userId: UserId;
   kind: ChargeKind;
   payFrom: "project" | "user";
-  quote: number;
+  estimate: number;
+  maximum: number;
   markup: number;
 };
 
-const view = (row: { quote: string; actual: string | null; status: ChargeView["status"] }) => ({
-  quote: Number(row.quote),
+const view = (row: {
+  estimate: string;
+  maximum: string;
+  actual: string | null;
+  status: ChargeView["status"];
+}): ChargeView => ({
+  estimate: Number(row.estimate),
+  maximum: Number(row.maximum),
   actual: row.actual === null ? null : Number(row.actual),
   status: row.status,
 });
 
 export async function createCharge(db: Db, input: NewCharge): Promise<string> {
   const [row] = await db<{ id: string }[]>`
-    insert into charges (job_id, project_id, user_id, kind, pay_from, quote, markup)
+    insert into charges (job_id, project_id, user_id, kind, pay_from, estimate, maximum, markup)
     values (
       ${input.jobId},
       ${input.projectId},
       ${input.userId},
       ${input.kind},
       ${input.payFrom},
-      ${input.quote},
+      ${input.estimate},
+      ${input.maximum},
       ${input.markup}
     )
     returning id
@@ -95,19 +104,19 @@ async function releaseHold(
 
 export async function releaseQuotedForProject(db: Db, projectId: ProjectId): Promise<void> {
   const rows = await db<
-    { payFrom: "project" | "user"; projectId: string | null; userId: string; quote: string }[]
+    { payFrom: "project" | "user"; projectId: string | null; userId: string; maximum: string }[]
   >`
     select
       pay_from as "payFrom",
       project_id as "projectId",
       user_id as "userId",
-      quote
+      maximum
     from charges
     where project_id = ${projectId} and status = 'quoted'
     for update
   `;
   for (const row of rows) {
-    await releaseHold(db, row, Number(row.quote));
+    await releaseHold(db, row, Number(row.maximum));
   }
   await db`
     update charges
@@ -117,8 +126,15 @@ export async function releaseQuotedForProject(db: Db, projectId: ProjectId): Pro
 }
 
 export async function chargeOfMontage(montageId: MontageId): Promise<ChargeView | undefined> {
-  const [row] = await sql<{ quote: string; actual: string | null; status: ChargeView["status"] }[]>`
-    select c.quote, c.actual, c.status
+  const [row] = await sql<
+    {
+      estimate: string;
+      maximum: string;
+      actual: string | null;
+      status: ChargeView["status"];
+    }[]
+  >`
+    select c.estimate, c.maximum, c.actual, c.status
     from charges c
     join jobs j on j.id = c.job_id
     where j.kind = 'montage' and j.ref = ${montageId}

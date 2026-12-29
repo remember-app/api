@@ -15,7 +15,8 @@ export type MontageStatus = "queued" | "processing" | "done" | "failed";
 export type MontageLevel = "low" | "medium" | "high";
 
 export type MontageCharge = {
-  quote: number;
+  estimate: number;
+  maximum: number;
   actual: number | null;
   status: "quoted" | "charged" | "cancelled";
 };

@@ -1,3 +1,4 @@
+import { config } from "../../config.ts";
 import { sql } from "../../integrations/db/index.ts";
 import { ANALYSIS_LEVEL } from "../../levels.ts";
 import { page } from "../../pagination.ts";
@@ -18,7 +19,7 @@ import type {
 import type { AnalysisLevel } from "../../types/project.ts";
 import { type ChargeView, createCharge, holdFunds } from "../charges/charges.ts";
 import { modelPrice, musicPrice } from "../pricing/catalog.ts";
-import { analysisQuote, generationQuote, montageQuote } from "../pricing/quote.ts";
+import { addAmounts, analysisQuote, generationQuote, montageQuote } from "../pricing/quote.ts";
 import { enqueue, liveJobId } from "../queue/commands.ts";
 import { aiModel, billing, montageLevel } from "../settings/settings.ts";
 import {
@@ -27,12 +28,7 @@ import {
   normalizeAdvanceSettings,
   validateAdvanceSettings,
 } from "./advance.ts";
-import {
-  LEVEL_MAX_SHOTS,
-  type MontageLimitItem,
-  maxMontageSeconds,
-  maxShotsFor,
-} from "./limits.ts";
+import { type MontageLimitItem, maxMontageSeconds } from "./limits.ts";
 import { resolvePreferences } from "./preferences.ts";
 import { validateOrder } from "./validate.ts";
 
@@ -50,7 +46,12 @@ const baseColumns = sql`
 const columns = sql`
   ${baseColumns},
   (
-    select jsonb_build_object('quote', c.quote, 'actual', c.actual, 'status', c.status)
+    select jsonb_build_object(
+      'estimate', c.estimate,
+      'maximum', c.maximum,
+      'actual', c.actual,
+      'status', c.status
+    )
     from charges c
     join jobs j on j.id = c.job_id
     where j.kind = 'montage' and j.ref = montages.id
@@ -91,9 +92,10 @@ export type NewMontage = {
 
 export type MontagePreview = {
   problems: string[];
-  quote: number;
+  estimate: number;
+  maximum: number;
   maxSeconds: number;
-  levelMaxShots: Record<MontageLevel, number>;
+  maxFiles: number;
   /** Сколько стоит одна песня, если заказать её на шаге музыки. */
   generationQuote: number;
 };
@@ -139,7 +141,6 @@ function resolveAdvanceSettings(
 
 export async function createMontage(input: NewMontage): Promise<CreateMontageResult> {
   const level = input.config.level ?? (await montageLevel());
-  const maxShots = maxShotsFor(level);
   const order = await validateOrder(input.projectId, input.config);
   const preferences = await resolvePreferences(input.config.preferences);
   const problems = [...order.problems, ...preferences.problems];
@@ -158,10 +159,9 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
     );
   }
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
-  if (order.items.length > maxShots) {
-    problems.push(
-      `montage level ${level} takes up to ${maxShots} files; ${order.items.length} are included`,
-    );
+  const maxFiles = config.montage.maxFiles();
+  if (order.items.length > maxFiles) {
+    problems.push(`a montage takes up to ${maxFiles} files; ${order.items.length} are included`);
   }
   if (problems.length > 0) return { denial: "invalid", problems };
 
@@ -238,9 +238,10 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
         dependencies.push(jobId);
         fresh.push({ ...target, jobId });
       }
-      const quote =
-        analysisQuote(fresh, pricing, rates.markup) +
-        montageQuote(order.items.length, pricing, rates.markup, level);
+      const amounts = addAmounts(
+        analysisQuote(fresh, pricing, rates.markup),
+        montageQuote(order.items.length, pricing, rates.markup, level),
+      );
       const held = await holdFunds(
         tx,
         {
@@ -248,7 +249,7 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
           projectId: input.projectId,
           userId: input.createdBy,
         },
-        quote,
+        amounts.maximum,
       );
       if (!held) throw new InsufficientFundsError();
       const montageJob = await enqueue(
@@ -265,10 +266,16 @@ export async function createMontage(input: NewMontage): Promise<CreateMontageRes
         userId: input.createdBy,
         kind: "montage",
         payFrom: input.payFrom,
-        quote,
+        estimate: amounts.estimate,
+        maximum: amounts.maximum,
         markup: rates.markup,
       });
-      const charge: ChargeView = { quote, actual: null, status: "quoted" };
+      const charge: ChargeView = {
+        estimate: amounts.estimate,
+        maximum: amounts.maximum,
+        actual: null,
+        status: "quoted",
+      };
       return { montage: { ...row, charge }, charge };
     });
   } catch (error) {
@@ -303,15 +310,20 @@ export async function previewMontage(input: {
       `targetSeconds ${input.config.targetSeconds} exceeds the maximum ${Math.floor(maxSeconds)} seconds for these items and this template`,
     );
   }
+  const maxFiles = config.montage.maxFiles();
+  if (order.items.length > maxFiles) {
+    problems.push(`a montage takes up to ${maxFiles} files; ${order.items.length} are included`);
+  }
   if (advanceSettings !== null) problems.push(...validateAdvanceSettings(advanceSettings));
   const rates = await billing();
   if (problems.length > 0) {
     return {
       problems,
-      quote: 0,
+      estimate: 0,
+      maximum: 0,
       maxSeconds,
-      levelMaxShots: LEVEL_MAX_SHOTS,
-      generationQuote: generationQuote(await musicPrice(), rates.markup),
+      maxFiles,
+      generationQuote: generationQuote(await musicPrice(), rates.markup).estimate,
     };
   }
   const targets = new Map<MediaId, AnalysisTarget>();
@@ -342,14 +354,17 @@ export async function previewMontage(input: {
     }
   }
   const pricing = await modelPrice(await aiModel());
+  const amounts = addAmounts(
+    analysisQuote(fresh, pricing, rates.markup),
+    montageQuote(order.items.length, pricing, rates.markup, level),
+  );
   return {
     problems: [],
-    quote:
-      analysisQuote(fresh, pricing, rates.markup) +
-      montageQuote(order.items.length, pricing, rates.markup, level),
+    estimate: amounts.estimate,
+    maximum: amounts.maximum,
     maxSeconds,
-    levelMaxShots: LEVEL_MAX_SHOTS,
-    generationQuote: generationQuote(await musicPrice(), rates.markup),
+    maxFiles,
+    generationQuote: generationQuote(await musicPrice(), rates.markup).estimate,
   };
 }
 
@@ -376,8 +391,12 @@ export async function retryMontage(id: MontageId): Promise<Montage | undefined> 
       const payFrom = previous?.payFrom ?? "user";
       const userId = previous?.userId ?? row.createdBy;
       const level = row.manifest.preparationConfig?.level ?? (await montageLevel());
-      const quote = montageQuote(shots, pricing, rates.markup, level);
-      const held = await holdFunds(tx, { payFrom, projectId: row.projectId, userId }, quote);
+      const amounts = montageQuote(shots, pricing, rates.markup, level);
+      const held = await holdFunds(
+        tx,
+        { payFrom, projectId: row.projectId, userId },
+        amounts.maximum,
+      );
       if (!held) throw new InsufficientFundsError();
       const jobId = await enqueue("montage", id, tx, null, level);
       await createCharge(tx, {
@@ -387,10 +406,16 @@ export async function retryMontage(id: MontageId): Promise<Montage | undefined> 
         userId,
         kind: "montage",
         payFrom,
-        quote,
+        estimate: amounts.estimate,
+        maximum: amounts.maximum,
         markup: rates.markup,
       });
-      const charge: ChargeView = { quote, actual: null, status: "quoted" };
+      const charge: ChargeView = {
+        estimate: amounts.estimate,
+        maximum: amounts.maximum,
+        actual: null,
+        status: "quoted",
+      };
       return { ...row, charge };
     });
   } catch (error) {

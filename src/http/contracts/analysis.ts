@@ -6,7 +6,8 @@ export type AnalyzeItemsRequest = {
 
 export type AnalyzeItemsResponse = {
   queued: number;
-  quote: number;
+  estimate: number;
+  maximum: number;
 };
 
 export type AnalysisJobStatus = "queued" | "running" | "done" | "failed";
