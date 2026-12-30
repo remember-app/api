@@ -4,6 +4,7 @@ import type { MediaId, ProjectId, ProjectItemId } from "../../../types/id.ts";
 import type { ProjectItem } from "../../../types/project.ts";
 
 type ItemRow = ProjectItem;
+type ListedItemRow = ProjectItem & { sortAt: Date };
 
 const itemColumns = sql`
   pi.id,
@@ -27,24 +28,37 @@ const itemColumns = sql`
   ) as "labelIds"
 `;
 
+/**
+ * Порядок галереи — по дате съёмки (как на экране): от новых к старым, при равных датах
+ * по идентификатору. Курсор идёт по той же паре, поэтому страницы не перетасовываются.
+ */
 export async function listItems(
   projectId: ProjectId,
   limit: number,
   after: Cursor | null,
 ): Promise<CursorPage<ProjectItem>> {
-  const rows = await sql<ItemRow[]>`
-    select ${itemColumns}
-    from project_items pi
-    where pi.project_id = ${projectId}
-      and (
-        ${after?.at ?? null}::timestamptz is null
-        or (date_trunc('milliseconds', pi.created_at), pi.id)
-          < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid)
-      )
-    order by date_trunc('milliseconds', pi.created_at) desc, pi.id desc
+  const rows = await sql<ListedItemRow[]>`
+    select listed.*
+    from (
+      select
+        ${itemColumns},
+        date_trunc(
+          'milliseconds',
+          coalesce(nullif(media.meta->>'at', '')::timestamptz, pi.created_at)
+        ) as "sortAt"
+      from project_items pi
+      join media_items media on media.id = pi.original_id
+      where pi.project_id = ${projectId}
+    ) listed
+    where (
+      ${after?.at ?? null}::timestamptz is null
+      or (listed."sortAt", listed.id)
+        < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid)
+    )
+    order by listed."sortAt" desc, listed.id desc
     limit ${limit + 1}
   `;
-  return cursorPage(rows, limit, (item) => ({ at: item.createdAt, id: item.id }));
+  return cursorPage(rows, limit, (item) => ({ at: item.sortAt, id: item.id }));
 }
 
 export async function getItem(
