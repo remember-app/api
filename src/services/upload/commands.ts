@@ -8,7 +8,6 @@ import {
   deleteObjects,
   headSize,
   partUrls,
-  partUrlsRange,
   storageConfigured,
 } from "../../integrations/storage/s3.ts";
 import type { MediaId, ProjectId, ProjectItemId, UploadId, UserId } from "../../types/id.ts";
@@ -141,6 +140,45 @@ async function plan(row: UploadRow, multipartId: string): Promise<UploadPlan> {
   return { id: row.id, path: row.storageKey, partBytes, parts };
 }
 
+/** Закрывает брошенные загрузки проекта, чтобы они не занимали лимит файлов вечно. */
+async function expireStaleUploads(projectId: ProjectId): Promise<void> {
+  const stale = config.media.uploadStaleSeconds();
+  const rows = await sql<
+    { id: UploadId; storageKey: string; multipartId: string | null; status: string }[]
+  >`
+    select id, storage_key as "storageKey", multipart_id as "multipartId", status
+    from uploads
+    where project_id = ${projectId}
+      and (
+        status in ('pending', 'uploading')
+        or (status = 'failed' and failure->>'code' = 'insufficient_storage')
+      )
+      and updated_at < now() - make_interval(secs => ${stale})
+  `;
+  for (const row of rows) {
+    try {
+      if (row.status === "failed") {
+        await deleteObjects([row.storageKey]);
+      } else if (row.multipartId) {
+        await abortUploads([{ key: row.storageKey, uploadId: row.multipartId }]);
+      }
+    } catch (error) {
+      console.warn(`upload ${row.id}: could not release storage:`, error);
+    }
+    await sql`
+      update uploads
+      set status = 'failed',
+          failure = ${sql.json({ code: "expired", message: "upload expired" })},
+          updated_at = now()
+      where id = ${row.id}
+        and (
+          status in ('pending', 'uploading')
+          or (status = 'failed' and failure->>'code' = 'insufficient_storage')
+        )
+    `;
+  }
+}
+
 export async function startUpload(input: StartUpload): Promise<StartResult> {
   const allowed = await mayUpload(input.projectId, input.userId);
   if (allowed !== "ok") return { denial: allowed };
@@ -152,6 +190,7 @@ export async function startUpload(input: StartUpload): Promise<StartResult> {
   if (!format) return { denial: "unsupported_format" };
   const bytes = input.sizeBytes ?? 0;
   if (input.projectId !== null) {
+    await expireStaleUploads(input.projectId);
     const [open] = await sql<{ count: number }[]>`
       select count(*)::int as count from uploads
       where project_id = ${input.projectId}
@@ -192,35 +231,6 @@ export async function startUpload(input: StartUpload): Promise<StartResult> {
   return { plan: await plan(row, multipartId) };
 }
 
-export type PartUrlRange = { from: number; to: number };
-
-/** Ссылки на части по требованию: при потоковой загрузке число частей заранее неизвестно. */
-export async function uploadPartUrls(
-  id: UploadId,
-  projectId: ProjectId | null,
-  userId: UserId,
-  range: PartUrlRange,
-): Promise<string[] | undefined> {
-  const allowed = await mayUpload(projectId, userId);
-  if (allowed !== "ok") return undefined;
-  const row = await ownedUpload(id, projectId, userId);
-  if (!row || !row.multipartId || (row.status !== "uploading" && row.status !== "pending")) {
-    return undefined;
-  }
-  const partBytes = config.media.partBytes();
-  if (range.from < 1 || range.to < range.from || range.to - range.from + 1 > 100) {
-    return undefined;
-  }
-  if (row.file.bytes > 0 && range.to > Math.ceil(row.file.bytes / partBytes)) return undefined;
-  return partUrlsRange(
-    row.storageKey,
-    row.multipartId,
-    range.from,
-    range.to,
-    config.media.uploadTtlSeconds(),
-  );
-}
-
 export async function resumeUpload(
   id: UploadId,
   projectId: ProjectId | null,
@@ -237,6 +247,8 @@ export async function resumeUpload(
       update uploads set multipart_id = ${multipartId}, status = 'uploading', updated_at = now()
       where id = ${id}
     `;
+  } else {
+    await sql`update uploads set updated_at = now() where id = ${id}`;
   }
   return plan(row, multipartId);
 }

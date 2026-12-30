@@ -69,6 +69,7 @@ export const config = {
     projectMaxFiles: () => positive("PROJECT_MAX_FILES", 1000),
     partBytes: () => positive("MEDIA_UPLOAD_PART_BYTES", 8 * 1024 ** 2),
     uploadTtlSeconds: () => positive("MEDIA_UPLOAD_TTL_SECONDS", 3600),
+    uploadStaleSeconds: () => positive("UPLOAD_STALE_SECONDS", 2 * 3600),
     downloadTtlSeconds: () => positive("MEDIA_DOWNLOAD_TTL_SECONDS", 900),
   },
 

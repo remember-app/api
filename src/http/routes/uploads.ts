@@ -7,7 +7,6 @@ import {
   completeMediaUpload,
   resumeUpload,
   startUpload,
-  uploadPartUrls,
 } from "../../services/upload/commands.ts";
 import { listUploads } from "../../services/upload/queries.ts";
 import type { ProjectId, UploadId, UserId } from "../../types/id.ts";
@@ -28,8 +27,6 @@ type StartBody = {
 };
 
 type CompleteBody = { parts: { part_number: number; etag: string }[] };
-
-type PartUrlsBody = { from: number; to: number };
 
 function projectOf(params: { projectId?: string }): ProjectId | null | undefined {
   if (params.projectId === undefined) return null;
@@ -176,47 +173,6 @@ export function uploadRoutes(app: FastifyInstance) {
     resume,
   );
   app.get<{ Params: UploadParams }>("/uploads/:uploadId", resumeOptions, resume);
-
-  const parts = async (
-    request: FastifyRequest<{ Params: UploadParams; Body: PartUrlsBody }>,
-    reply: FastifyReply,
-  ) => {
-    const uploadId = request.params.uploadId;
-    if (!uuidPattern.test(uploadId)) return fail(reply, 404, "not_found");
-    const projectId = projectOf(request.params);
-    if (projectId === undefined) return fail(reply, 404, "not_found");
-    const { from, to } = request.body;
-    if (to < from || to - from + 1 > 100) return fail(reply, 400, "bad_request");
-    const urls = await uploadPartUrls(
-      uploadId as UploadId,
-      projectId,
-      request.authenticated!.user.id,
-      { from, to },
-    );
-    if (!urls) return fail(reply, 404, "not_found");
-    return { parts: urls };
-  };
-
-  const partsBody = {
-    type: "object",
-    required: ["from", "to"],
-    additionalProperties: false,
-    properties: {
-      from: { type: "integer", minimum: 1 },
-      to: { type: "integer", minimum: 1 },
-    },
-  } as const;
-  const partsOptions = { schema: { body: partsBody }, preHandler: app.authenticate };
-  app.post<{ Params: UploadParams; Body: PartUrlsBody }>(
-    "/projects/:projectId/uploads/:uploadId/parts",
-    partsOptions,
-    parts,
-  );
-  app.post<{ Params: UploadParams; Body: PartUrlsBody }>(
-    "/uploads/:uploadId/parts",
-    partsOptions,
-    parts,
-  );
 
   const complete = async (
     request: FastifyRequest<{ Params: UploadParams; Body: CompleteBody }>,
