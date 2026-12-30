@@ -4,6 +4,7 @@ import { analysisRoutes } from "./routes/analysis.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { avatarRoutes } from "./routes/avatar.ts";
 import { contactRoutes } from "./routes/contacts.ts";
+import { inviteRoutes } from "./routes/invite.ts";
 import { labelRoutes } from "./routes/labels.ts";
 import { mediaRoutes } from "./routes/media.ts";
 import { montageRoutes } from "./routes/montages.ts";
@@ -19,6 +20,7 @@ import { userRoutes } from "./routes/users.ts";
 export function registerRoutes(app: FastifyInstance): void {
   authPlugin(app);
   privacyRoutes(app);
+  inviteRoutes(app);
   app.register(
     async (v1) => {
       authRoutes(v1);
