@@ -1,7 +1,12 @@
 import { sql } from "../../../integrations/db/index.ts";
 import { type Cursor, type CursorPage, cursorPage } from "../../../pagination.ts";
-import type { MediaId, ProjectId, ProjectItemId } from "../../../types/id.ts";
+import type { MediaId, ProjectId, ProjectItemId, UserId } from "../../../types/id.ts";
 import type { ProjectItem } from "../../../types/project.ts";
+
+/** Необработанный кадр (без превью) видит только загрузивший его: остальным показывать нечего. */
+export function itemVisibleTo(item: ProjectItem, viewerId: UserId): boolean {
+  return item.uploadedBy === viewerId || item.previewsIds !== null;
+}
 
 type ItemRow = ProjectItem;
 type ListedItemRow = ProjectItem & { sortAt: Date };
@@ -34,6 +39,7 @@ const itemColumns = sql`
  */
 export async function listItems(
   projectId: ProjectId,
+  viewerId: UserId,
   limit: number,
   after: Cursor | null,
 ): Promise<CursorPage<ProjectItem>> {
@@ -49,6 +55,7 @@ export async function listItems(
       from project_items pi
       join media_items media on media.id = pi.original_id
       where pi.project_id = ${projectId}
+        and (pi.uploaded_by = ${viewerId} or pi.previews_ids is not null)
     ) listed
     where (
       ${after?.at ?? null}::timestamptz is null

@@ -18,7 +18,7 @@ import type {
 import type { DeriveStatus } from "../../types/upload.ts";
 import type { UserPublic } from "../../types/user.ts";
 import { accessOf } from "../project/access.ts";
-import { getItem, getItems, listItems } from "../project/item/queries.ts";
+import { getItem, getItems, itemVisibleTo, listItems } from "../project/item/queries.ts";
 import { getPublicUsers } from "../user/queries.ts";
 import { type MediaRow, mediaColumns, toMedia } from "./internal.ts";
 
@@ -177,7 +177,7 @@ export async function galleryPage(
   after: Cursor | null,
 ): Promise<CursorPage<ItemView> | undefined> {
   if (!(await accessOf(projectId, viewerId))) return undefined;
-  const page = await listItems(projectId, limit, after);
+  const page = await listItems(projectId, viewerId, limit, after);
   return { items: await itemViews(page.items), nextCursor: page.nextCursor };
 }
 
@@ -188,7 +188,7 @@ export async function itemView(
 ): Promise<ItemView | undefined> {
   if (!(await accessOf(projectId, viewerId))) return undefined;
   const item = await getItem(projectId, itemId);
-  if (!item) return undefined;
+  if (!item || !itemVisibleTo(item, viewerId)) return undefined;
   const [view] = await itemViews([item]);
   return view;
 }
@@ -200,7 +200,9 @@ export async function itemsView(
   itemIds: ProjectItemId[],
 ): Promise<ItemView[] | undefined> {
   if (!(await accessOf(projectId, viewerId))) return undefined;
-  const items = await getItems(projectId, itemIds);
+  const items = (await getItems(projectId, itemIds)).filter((item) =>
+    itemVisibleTo(item, viewerId),
+  );
   return itemViews(items);
 }
 
