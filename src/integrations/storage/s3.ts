@@ -34,19 +34,22 @@ function s3Store(): Store {
   });
   const url = (key: string, query = "") =>
     `${config.s3.endpoint()}/${config.s3.bucket()}/${key}${query && `?${query}`}`;
-  const publicUrl = (key: string, query = "") =>
-    `${config.s3.publicEndpoint()}/${config.s3.bucket()}/${key}${query && `?${query}`}`;
   return {
     call: (method, key, query, init) => aws.fetch(url(key, query), { ...init, method }),
     link: async (method, key, ttl, query = {}) => {
       const params = Object.entries(query).map(
         ([name, value]) => `${name}=${encodeURIComponent(value)}`,
       );
-      const signed = await aws.sign(publicUrl(key, [...params, `X-Amz-Expires=${ttl}`].join("&")), {
+      // Подпись считается на адрес S3: публичный адрес может быть своим доменом,
+      // за которым стоит прокси, пересылающий запрос в S3 с исходным Host.
+      const signed = await aws.sign(url(key, [...params, `X-Amz-Expires=${ttl}`].join("&")), {
         method,
         aws: { signQuery: true },
       });
-      return signed.url;
+      const endpoint = config.s3.endpoint() ?? "";
+      return signed.url.startsWith(endpoint)
+        ? `${config.s3.publicEndpoint()}${signed.url.slice(endpoint.length)}`
+        : signed.url;
     },
   };
 }
