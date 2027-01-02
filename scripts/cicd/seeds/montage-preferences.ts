@@ -67,8 +67,8 @@ const GROUPS: Group[] = [
     about: groupAbout(
       "Хронология",
       "Chronology",
-      "Строго по хронологии?",
-      "Strictly chronological?",
+      "Сохранить историю события или просто накидать разные файлы?",
+      "Keep the story of the event or just use the files in any order?",
     ),
     multiple: false,
     position: 1,
@@ -151,8 +151,9 @@ const PREFERENCES: Preference[] = [
   {
     id: PREFERENCE_IDS.chronologyYes,
     groupId: "chronology",
-    about: about("Да", "Yes"),
-    prompt: "Строго по хронологии: события идут в том порядке, как были.",
+    about: about("Сохранить историю", "Keep the story"),
+    prompt:
+      "Сохранить историю события: ролик в целом идёт от начала события к финалу и читается как рассказ о том, как всё было. Но это не жёсткая хронология: внутри сцен кадры можно переставлять, брать соседние моменты в любом порядке, немного забегать вперёд или возвращаться назад, а фото и видео чередовать по ритму и смыслу, а не по времени съёмки. Важно, чтобы общая нить события сохранилась и не превращалась в механический список по времени.",
     path: null,
     value: null,
     position: 1,
@@ -160,8 +161,9 @@ const PREFERENCES: Preference[] = [
   {
     id: PREFERENCE_IDS.chronologyNo,
     groupId: "chronology",
-    about: about("Нет", "No"),
-    prompt: "Хронологию можно нарушать ради более сильного рассказа.",
+    about: about("Вперемешку", "Any order"),
+    prompt:
+      "Вперемешку: порядок времени соблюдать не нужно — бери любые файлы и складывай из них ролик по силе, настроению и ритму. Это подборка лучших моментов, а не рассказ о ходе события.",
     path: null,
     value: null,
     position: 2,
